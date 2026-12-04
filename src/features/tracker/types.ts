@@ -91,6 +91,9 @@ export interface LaunchApp {
 
 export interface LaunchesPayload {
   total: number
+  /** Apps matching the current search/category (before the page limit). */
+  matched?: number
+  categoryCounts?: Record<string, number>
   lastSyncAt: string | null
   categories: string[]
   apps: LaunchApp[]

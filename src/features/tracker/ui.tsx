@@ -13,7 +13,7 @@ import {
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
-import { COINGECKO_URL } from './config'
+import { COINGECKO_URL, GECKOTERMINAL_URL } from './config'
 import { fmtPct } from './format'
 import { C } from './theme'
 
@@ -234,13 +234,18 @@ export function Sparkline({ data, width = 300, height = 70 }: { data: number[]; 
 
 /** CoinGecko attribution — shown wherever CoinGecko data is displayed. */
 export function CoinGeckoAttribution() {
+  const link = { color: C.mint, fontWeight: '700' as const, textDecorationLine: 'underline' as const }
   return (
-    <Pressable onPress={() => Linking.openURL(COINGECKO_URL)} style={{ alignItems: 'center', paddingVertical: 6 }}>
-      <Text style={{ color: C.muted, fontSize: 12 }}>
-        Data provided by{' '}
-        <Text style={{ color: C.mint, fontWeight: '700', textDecorationLine: 'underline' }}>CoinGecko</Text>
+    <Text style={{ color: C.muted, fontSize: 12, textAlign: 'center', paddingVertical: 6 }}>
+      Data provided by{' '}
+      <Text style={link} onPress={() => Linking.openURL(COINGECKO_URL)}>
+        CoinGecko
       </Text>
-    </Pressable>
+      {' · On-chain data powered by '}
+      <Text style={link} onPress={() => Linking.openURL(GECKOTERMINAL_URL)}>
+        GeckoTerminal
+      </Text>
+    </Text>
   )
 }
 
