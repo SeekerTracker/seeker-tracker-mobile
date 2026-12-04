@@ -18,7 +18,7 @@ export function searchPath(q: string): string
 export function buildTokenPayload(
   fetcher: (path: string) => Promise<unknown>,
   mint: string,
-  opts?: { coins?: boolean },
+  opts?: { coins?: boolean; sparkline?: boolean },
 ): Promise<TokenPayload>
 
 export function multiTokensPath(mints: string[]): string

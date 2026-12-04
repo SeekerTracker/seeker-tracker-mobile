@@ -16,6 +16,8 @@ import {
   SKR_MINT,
   SOL_MINT,
   buildTokenPayload,
+  marketFromOnchain,
+  sparklinePath,
   GT_ACCEPT,
   normalizeOhlcv,
   normalizePools,
@@ -186,9 +188,45 @@ async function getToken(env, ctx, mint, opts = {}) {
     ctx,
     `token:${mint}`,
     cgTtl(env, 120),
-    () => buildTokenPayload((path) => coingecko(env, path), mint, { coins: Boolean(env.COINGECKO_API_KEY) }),
+    async () => {
+      const keyed = Boolean(env.COINGECKO_API_KEY)
+      // Keyless: the 7-day sparkline is fetched and cached separately (getSpark) so a 429 on it can't drop it.
+      const payload = await buildTokenPayload((path) => coingecko(env, path), mint, { coins: keyed, sparkline: keyed })
+      return withSpark(env, ctx, payload)
+    },
     opts,
   )
+}
+
+/** Keyless only: 7d change + sparkline from the top pool's 4h candles, cached on its own. */
+async function getSpark(env, ctx, pool, opts = {}) {
+  return cached(
+    env,
+    ctx,
+    `spark:${pool}`,
+    cgTtl(env, 900),
+    async () => {
+      const m = marketFromOnchain([], await coingecko(env, sparklinePath(pool)))
+      if (!m.sparkline7d) throw new HttpError(502, 'no candles')
+      return { change7d: m.change7d ?? null, sparkline7d: m.sparkline7d }
+    },
+    opts,
+  )
+}
+
+/** Fill market.sparkline7d / change7d from the cached spark entry (no upstream call). */
+async function withSpark(env, ctx, payload) {
+  const pool = payload?.pools?.[0]?.address
+  if (env.COINGECKO_API_KEY || !pool || !payload.market || payload.market.sparkline7d) return payload
+  const key = `spark:${pool}`
+  const rec = mem.get(key) || (env.CACHE ? await env.CACHE.get(key, 'json').catch(() => null) : null)
+  if (rec?.v?.sparkline7d) {
+    return {
+      ...payload,
+      market: { ...payload.market, sparkline7d: rec.v.sparkline7d, change7d: rec.v.change7d ?? undefined },
+    }
+  }
+  return payload
 }
 
 async function getOhlcv(env, ctx, pool, timeframe, opts = {}) {
@@ -576,10 +614,10 @@ async function route(request, env, ctx) {
   }
 
   if (request.method === 'GET') {
-    if (path === '/v1/skr') return json(withAttribution(await getToken(env, ctx, SKR_MINT)))
+    if (path === '/v1/skr') return json(withAttribution(await withSpark(env, ctx, await getToken(env, ctx, SKR_MINT))))
     let match
     if ((match = m(/^\/v1\/token\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) {
-      return json(withAttribution(await getToken(env, ctx, match[1])))
+      return json(withAttribution(await withSpark(env, ctx, await getToken(env, ctx, match[1]))))
     }
     if ((match = m(/^\/v1\/ohlcv\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) {
       return json(withAttribution(await getOhlcv(env, ctx, match[1], url.searchParams.get('timeframe'))))
@@ -664,10 +702,10 @@ const WARM_KEYS = [`token:${SKR_MINT}`, 'pools:trending', 'pools:new', 'catalog:
 
 /**
  * Cron warmer. With a key every step runs each tick. Without a key (GeckoTerminal public API, ~5 calls/min per shared
- * IP) each tick refreshes only STEPS_PER_TICK steps in rotation, retrying 429s, so the whole set is refreshed about
+ * IP) each tick refreshes only STEPS_PER_TICK (3) steps in rotation, retrying 429s, so the whole set is refreshed about
  * every 15 minutes while staying far below the limit.
  */
-const STEPS_PER_TICK = 2
+const STEPS_PER_TICK = 3
 
 async function warm(env, ctx) {
   const keyed = Boolean(env.COINGECKO_API_KEY)
@@ -686,6 +724,7 @@ async function warm(env, ctx) {
   const force = { force: true }
   const steps = [
     ['skr', () => getToken(env, ctx, SKR_MINT, force)],
+    ['spark', async () => getSpark(env, ctx, (await getToken(env, ctx, SKR_MINT)).pools?.[0]?.address, force)],
     [
       'ohlcv:hour',
       async () => getOhlcv(env, ctx, (await getToken(env, ctx, SKR_MINT)).pools?.[0]?.address, 'hour', force),
