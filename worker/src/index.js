@@ -16,6 +16,7 @@ import {
   SKR_MINT,
   SOL_MINT,
   buildTokenPayload,
+  GT_ACCEPT,
   normalizeOhlcv,
   normalizePools,
   ohlcvPath,
@@ -37,10 +38,27 @@ const CORS = {
 }
 
 const RPC_METHODS = new Set([
-  'getAccountInfo', 'getBalance', 'getBlockHeight', 'getEpochInfo', 'getFeeForMessage', 'getGenesisHash',
-  'getLatestBlockhash', 'getMinimumBalanceForRentExemption', 'getMultipleAccounts', 'getRecentPrioritizationFees',
-  'getSignatureStatuses', 'getSignaturesForAddress', 'getSlot', 'getTokenAccountBalance', 'getTokenAccountsByOwner',
-  'getTransaction', 'getVersion', 'isBlockhashValid', 'sendTransaction', 'simulateTransaction', 'getHealth',
+  'getAccountInfo',
+  'getBalance',
+  'getBlockHeight',
+  'getEpochInfo',
+  'getFeeForMessage',
+  'getGenesisHash',
+  'getLatestBlockhash',
+  'getMinimumBalanceForRentExemption',
+  'getMultipleAccounts',
+  'getRecentPrioritizationFees',
+  'getSignatureStatuses',
+  'getSignaturesForAddress',
+  'getSlot',
+  'getTokenAccountBalance',
+  'getTokenAccountsByOwner',
+  'getTransaction',
+  'getVersion',
+  'isBlockhashValid',
+  'sendTransaction',
+  'simulateTransaction',
+  'getHealth',
 ])
 
 function json(data, status = 200, extra = {}) {
@@ -63,6 +81,7 @@ class HttpError extends Error {
 // *.workers.dev, so KV is what actually persists between requests. KV also keeps the last good
 // value: when an upstream (e.g. keyless CoinGecko) fails, the last good payload is served with
 // `stale: true` instead of an error.
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 const mem = new Map()
 const MEM_MAX = 500
 
@@ -105,60 +124,99 @@ let cgWarming = false // the cron warmer always makes a real attempt per step
 const CG_COOLDOWN_MS = 20_000
 
 /** Cache TTLs are longer without a key: the cron keeps them warm and keyless quota is tiny. */
-const cgTtl = (env, seconds) => (env.COINGECKO_API_KEY ? seconds : seconds * 3)
+const cgTtl = (env, seconds) => (env.COINGECKO_API_KEY ? seconds : seconds * 5)
 
 function coingeckoSource(env) {
   if (!env.COINGECKO_API_KEY) return 'public'
   return env.COINGECKO_API_PLAN === 'demo' ? 'demo' : 'pro'
 }
 
-/** path is a CoinGecko v3 path, e.g. "/coins/seeker" or "/onchain/networks/solana/tokens/<mint>". */
+/**
+ * path is a CoinGecko v3 path, e.g. "/coins/seeker" or "/onchain/networks/solana/tokens/<mint>".
+ *
+ * With COINGECKO_API_KEY set (Pro, or Demo with COINGECKO_API_PLAN=demo) everything goes to the keyed API.
+ * Without a key only GeckoTerminal's public onchain API is used (https://api.geckoterminal.com/api/v2). That API is
+ * rate-limited per IP (CoinGecko documents roughly 5 calls/min for the shared keyless pool), and Cloudflare Workers
+ * egress from IPs shared with many other Workers, so 429s are normal. Headers don't change that (tested); retries
+ * sometimes land on a different edge IP or a GeckoTerminal CDN hit, so the cron warmer retries and everything else
+ * falls back to the KV last-good copy and then to the phone, which has its own IP.
+ */
 async function coingecko(env, path) {
   const key = env.COINGECKO_API_KEY
-  let url
-  const headers = { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0 (+https://seekertracker.com)' }
   if (key) {
     const demo = env.COINGECKO_API_PLAN === 'demo'
-    url = (demo ? 'https://api.coingecko.com/api/v3' : 'https://pro-api.coingecko.com/api/v3') + path
-    headers[demo ? 'x-cg-demo-api-key' : 'x-cg-pro-api-key'] = key
-  } else {
-    // Keyless mode: CoinGecko public API (onchain data via GeckoTerminal, same schema).
-    url = publicCoingeckoUrl(path)
-    if (!cgWarming && Date.now() < cgCooldownUntil) {
-      const err = new HttpError(429, 'CoinGecko keyless rate limit (cooling down)')
-      err.fallback = 'direct-public'
-      throw err
+    const url = (demo ? 'https://api.coingecko.com/api/v3' : 'https://pro-api.coingecko.com/api/v3') + path
+    const headers = {
+      accept: 'application/json',
+      'user-agent': 'SeekerTrackerMobile/1.0 (+https://seekertracker.com)',
+      [demo ? 'x-cg-demo-api-key' : 'x-cg-pro-api-key']: key,
     }
+    const res = await fetch(url, { headers })
+    if (!res.ok) {
+      const body = await res.text()
+      throw new HttpError(res.status === 429 ? 429 : 502, `CoinGecko ${res.status}: ${body.slice(0, 160)}`)
+    }
+    return res.json()
   }
-  const res = await fetch(url, { headers })
-  if (!res.ok) {
-    const body = await res.text()
-    // In keyless mode CoinGecko often rate-limits shared Cloudflare egress IPs. Tell the app it may
-    // fetch the same public, keyless endpoint itself (no key is ever involved) until a key is configured.
-    if (!key && res.status === 429) cgCooldownUntil = Date.now() + CG_COOLDOWN_MS
-    const err = new HttpError(res.status === 429 ? 429 : 502, `CoinGecko ${res.status}: ${body.slice(0, 160)}`)
-    if (!key) err.fallback = 'direct-public'
+  if (!path.startsWith('/onchain/')) throw new HttpError(501, 'Keyless mode serves GeckoTerminal onchain data only')
+  if (!cgWarming && Date.now() < cgCooldownUntil) {
+    const err = new HttpError(429, 'GeckoTerminal keyless rate limit (cooling down)')
+    err.fallback = 'direct-public'
     throw err
   }
-  return res.json()
+  const url = publicCoingeckoUrl(path)
+  const attempts = cgWarming ? 6 : 2
+  let last = 'no response'
+  for (let i = 0; i < attempts; i++) {
+    const res = await fetch(url, { headers: { accept: GT_ACCEPT } })
+    if (res.ok) return res.json()
+    last = `GeckoTerminal ${res.status}: ${(await res.text()).slice(0, 120)}`
+    if (res.status !== 429) break
+    if (i < attempts - 1) await pause(cgWarming ? 1000 : 250)
+  }
+  cgCooldownUntil = Date.now() + CG_COOLDOWN_MS
+  const err = new HttpError(last.includes(' 429') ? 429 : 502, last)
+  err.fallback = 'direct-public'
+  throw err
 }
 
 async function getToken(env, ctx, mint, opts = {}) {
-  return cached(env, ctx, `token:${mint}`, cgTtl(env, 120), () => buildTokenPayload((path) => coingecko(env, path), mint), opts)
+  return cached(
+    env,
+    ctx,
+    `token:${mint}`,
+    cgTtl(env, 120),
+    () => buildTokenPayload((path) => coingecko(env, path), mint, { coins: Boolean(env.COINGECKO_API_KEY) }),
+    opts,
+  )
 }
 
 async function getOhlcv(env, ctx, pool, timeframe, opts = {}) {
   const tf = ['minute', 'hour', 'day'].includes(timeframe) ? timeframe : 'hour'
-  return cached(env, ctx, `ohlcv:${pool}:${tf}`, cgTtl(env, 300), async () => {
-    return normalizeOhlcv(await coingecko(env, ohlcvPath(pool, tf)), pool, tf)
-  }, opts)
+  return cached(
+    env,
+    ctx,
+    `ohlcv:${pool}:${tf}`,
+    cgTtl(env, 300),
+    async () => {
+      return normalizeOhlcv(await coingecko(env, ohlcvPath(pool, tf)), pool, tf)
+    },
+    opts,
+  )
 }
 
 async function getPoolList(env, ctx, kind, opts = {}) {
-  return cached(env, ctx, `pools:${kind}`, cgTtl(env, 180), async () => {
-    const res = await coingecko(env, poolListPath(kind))
-    return { kind, pools: normalizePools(res), updatedAt: new Date().toISOString() }
-  }, opts)
+  return cached(
+    env,
+    ctx,
+    `pools:${kind}`,
+    cgTtl(env, 180),
+    async () => {
+      const res = await coingecko(env, poolListPath(kind))
+      return { kind, pools: normalizePools(res), updatedAt: new Date().toISOString() }
+    },
+    opts,
+  )
 }
 
 async function searchPools(env, ctx, q) {
@@ -178,17 +236,21 @@ async function searchPools(env, ctx, q) {
 }
 
 async function getPrices(env, ctx, mintsParam) {
-  const mints = [...new Set(String(mintsParam || '').split(',').map((m) => m.trim()).filter(Boolean))].slice(0, 30)
+  const mints = [
+    ...new Set(
+      String(mintsParam || '')
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 30)
   if (!mints.length) throw new HttpError(400, 'mints is required (comma-separated, max 30)')
   mints.forEach(assertAddress)
   const key = `prices:${mints.slice().sort().join(',')}`
-  return cached(
-    env,
-    ctx,
-    key,
-    cgTtl(env, 120),
-    async () => ({ tokens: normalizeMultiTokens(await coingecko(env, multiTokensPath(mints))), updatedAt: new Date().toISOString() }),
-  )
+  return cached(env, ctx, key, cgTtl(env, 120), async () => ({
+    tokens: normalizeMultiTokens(await coingecko(env, multiTokensPath(mints))),
+    updatedAt: new Date().toISOString(),
+  }))
 }
 
 /* --------------------------------------------------------------- launches */
@@ -219,26 +281,33 @@ function slimApp(node, category) {
 }
 
 async function getCatalog(env, ctx, opts = {}) {
-  return cached(env, ctx, 'catalog:v1', 600, async () => {
-    const res = await fetch(`${env.SEEKER_TRACKER_API}/api/dappstore`, {
-      headers: { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0' },
-    })
-    if (!res.ok) throw new HttpError(502, `Seeker Tracker catalog ${res.status}`)
-    const data = await res.json()
-    const seen = new Set()
-    const apps = []
-    for (const unit of data.data?.explore?.units?.edges || []) {
-      const category = unit.node?.category?.name || null
-      for (const edge of unit.node?.dApps?.edges || []) {
-        const node = edge.node
-        if (!node?.androidPackage || seen.has(node.androidPackage)) continue
-        seen.add(node.androidPackage)
-        apps.push(slimApp(node, category))
+  return cached(
+    env,
+    ctx,
+    'catalog:v1',
+    600,
+    async () => {
+      const res = await fetch(`${env.SEEKER_TRACKER_API}/api/dappstore`, {
+        headers: { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0' },
+      })
+      if (!res.ok) throw new HttpError(502, `Seeker Tracker catalog ${res.status}`)
+      const data = await res.json()
+      const seen = new Set()
+      const apps = []
+      for (const unit of data.data?.explore?.units?.edges || []) {
+        const category = unit.node?.category?.name || null
+        for (const edge of unit.node?.dApps?.edges || []) {
+          const node = edge.node
+          if (!node?.androidPackage || seen.has(node.androidPackage)) continue
+          seen.add(node.androidPackage)
+          apps.push(slimApp(node, category))
+        }
       }
-    }
-    apps.sort((a, b) => (b.firstSeenAt || '').localeCompare(a.firstSeenAt || '') || a.name.localeCompare(b.name))
-    return { total: apps.length, lastSyncAt: data.lastSyncAt || null, apps }
-  }, opts)
+      apps.sort((a, b) => (b.firstSeenAt || '').localeCompare(a.firstSeenAt || '') || a.name.localeCompare(b.name))
+      return { total: apps.length, lastSyncAt: data.lastSyncAt || null, apps }
+    },
+    opts,
+  )
 }
 
 async function getLaunches(env, ctx, { limit = 40, q = '', category = '' } = {}) {
@@ -250,10 +319,14 @@ async function getLaunches(env, ctx, { limit = 40, q = '', category = '' } = {})
     apps = apps.filter((a) => `${a.name} ${a.subtitle} ${a.publisher} ${a.package}`.toLowerCase().includes(needle))
   }
   const categories = [...new Set(catalog.apps.map((a) => a.category).filter(Boolean))].sort()
+  const categoryCounts = {}
+  for (const a of catalog.apps) if (a.category) categoryCounts[a.category] = (categoryCounts[a.category] || 0) + 1
   return {
     total: catalog.total,
+    matched: apps.length,
     lastSyncAt: catalog.lastSyncAt,
     categories,
+    categoryCounts,
     apps: apps.slice(0, Math.min(Math.max(Number(limit) || 40, 1), 200)),
     source: 'https://seekertracker.com/dapps',
   }
@@ -308,29 +381,33 @@ async function getWallet(env, ctx, owner) {
     `wallet:${addr}`,
     30,
     async () => {
-    const rpc = createSolanaRpc(rpcUrl(env))
-    const [lamports, skrAccounts, sgts, skr] = await Promise.all([
-      rpcCall(env, 'getBalance', [addr, { commitment: 'confirmed' }]),
-      rpcCall(env, 'getTokenAccountsByOwner', [addr, { mint: SKR_MINT }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
-      getSeekerGenesisTokens(rpc, addr).catch(() => null),
-      getToken(env, ctx, SKR_MINT).catch(() => null),
-    ])
-    const skrBalance = (skrAccounts.value || []).reduce(
-      (sum, acc) => sum + Number(acc.account?.data?.parsed?.info?.tokenAmount?.uiAmountString || 0),
-      0,
-    )
-    const skrPrice = skr?.token?.priceUsd ?? null
-    return {
-      address: addr,
-      sol: lamports.value / 1e9,
-      skr: skrBalance,
-      skrUsd: skrPrice === null ? null : skrBalance * skrPrice,
-      skrPriceUsd: skrPrice,
-      seekerGenesisToken: sgts === null ? null : sgts.length > 0,
-      sgtMints: sgts === null ? [] : sgts.map((t) => t.mint),
-      cluster: 'mainnet',
-    }
-  },
+      const rpc = createSolanaRpc(rpcUrl(env))
+      const [lamports, skrAccounts, sgts, skr] = await Promise.all([
+        rpcCall(env, 'getBalance', [addr, { commitment: 'confirmed' }]),
+        rpcCall(env, 'getTokenAccountsByOwner', [
+          addr,
+          { mint: SKR_MINT },
+          { encoding: 'jsonParsed', commitment: 'confirmed' },
+        ]),
+        getSeekerGenesisTokens(rpc, addr).catch(() => null),
+        getToken(env, ctx, SKR_MINT).catch(() => null),
+      ])
+      const skrBalance = (skrAccounts.value || []).reduce(
+        (sum, acc) => sum + Number(acc.account?.data?.parsed?.info?.tokenAmount?.uiAmountString || 0),
+        0,
+      )
+      const skrPrice = skr?.token?.priceUsd ?? null
+      return {
+        address: addr,
+        sol: lamports.value / 1e9,
+        skr: skrBalance,
+        skrUsd: skrPrice === null ? null : skrBalance * skrPrice,
+        skrPriceUsd: skrPrice,
+        seekerGenesisToken: sgts === null ? null : sgts.length > 0,
+        sgtMints: sgts === null ? [] : sgts.map((t) => t.mint),
+        cluster: 'mainnet',
+      }
+    },
     { kv: false },
   )
 }
@@ -362,7 +439,12 @@ async function verifySignIn(env, ctx, request) {
   const message = asText(messageBytes)
   const lines = message.split('\n')
   const errors = []
-  if (![APP_DOMAIN, 'seeker-tracker-mobile'].some((d) => lines[0]?.startsWith(`${d} wants you to sign in with your Solana account:`))) errors.push('domain')
+  if (
+    ![APP_DOMAIN, 'seeker-tracker-mobile'].some((d) =>
+      lines[0]?.startsWith(`${d} wants you to sign in with your Solana account:`),
+    )
+  )
+    errors.push('domain')
   if (lines[1]?.trim() !== addr) errors.push('address')
   const issuedAt = message.match(/Issued At: (.+)/)?.[1]
   const issuedMs = issuedAt ? Date.parse(issuedAt) : NaN
@@ -370,13 +452,9 @@ async function verifySignIn(env, ctx, request) {
   const expires = message.match(/Expiration Time: (.+)/)?.[1]
   if (expires && Date.parse(expires) < Date.now() - 60 * 1000) errors.push('expired')
 
-  const pubkey = await crypto.subtle.importKey(
-    'raw',
-    getAddressEncoder().encode(addr),
-    { name: 'Ed25519' },
-    false,
-    ['verify'],
-  )
+  const pubkey = await crypto.subtle.importKey('raw', getAddressEncoder().encode(addr), { name: 'Ed25519' }, false, [
+    'verify',
+  ])
   const signatureValid = await crypto.subtle.verify({ name: 'Ed25519' }, pubkey, signature, messageBytes)
   if (!signatureValid) errors.push('signature')
   const verified = errors.length === 0
@@ -412,7 +490,8 @@ async function swapQuote(url) {
 
 async function swapTransaction(request) {
   const body = await request.json().catch(() => null)
-  if (!body?.quoteResponse || !body?.userPublicKey) throw new HttpError(400, 'quoteResponse and userPublicKey are required')
+  if (!body?.quoteResponse || !body?.userPublicKey)
+    throw new HttpError(400, 'quoteResponse and userPublicKey are required')
   assertAddress(body.userPublicKey)
   const res = await fetch(`${JUPITER}/swap`, {
     method: 'POST',
@@ -451,7 +530,9 @@ async function route(request, env, ctx) {
       await Promise.all(
         WARM_KEYS.map(async (k) => {
           const rec = await env.CACHE.get(k, 'json').catch(() => null)
-          cache[k] = rec ? { cachedAt: new Date(rec.t).toISOString(), ageSeconds: Math.round((Date.now() - rec.t) / 1000) } : null
+          cache[k] = rec
+            ? { cachedAt: new Date(rec.t).toISOString(), ageSeconds: Math.round((Date.now() - rec.t) / 1000) }
+            : null
         }),
       )
     }
@@ -460,16 +541,36 @@ async function route(request, env, ctx) {
       ok: true,
       name: 'seeker-tracker-mobile-api',
       coingeckoSource: coingeckoSource(env),
+      upstream: env.COINGECKO_API_KEY ? 'coingecko-api' : 'geckoterminal-public',
       cache,
       lastWarm,
       endpoints: [
-        'GET /v1/home', 'GET /v1/skr', 'GET /v1/token/:mint', 'GET /v1/ohlcv/:pool?timeframe=hour',
-        'GET /v1/pools/trending', 'GET /v1/pools/new', 'GET /v1/search?q=', 'GET /v1/launches?limit=&q=&category=',
-        'GET /v1/launches/:package', 'GET /v1/widget', 'GET /v1/wallet/:address', 'POST /v1/auth/verify',
-        'GET /v1/swap/quote', 'POST /v1/swap/tx', 'POST /v1/rpc', 'GET /v1/prices?mints=',
-        'GET /v1/balances/:address', 'GET /v1/id/:name', 'GET /v1/ids?query=&page=&pageSize=&sortBy=',
-        'GET /v1/ids/by-owner/:address', 'GET /v1/stake', 'GET /v1/stake/:address', 'GET /v1/network',
-        'GET /v1/messages/quota', 'POST /v1/messages/claim', 'GET /v1/messages/inbox/:address',
+        'GET /v1/home',
+        'GET /v1/skr',
+        'GET /v1/token/:mint',
+        'GET /v1/ohlcv/:pool?timeframe=hour',
+        'GET /v1/pools/trending',
+        'GET /v1/pools/new',
+        'GET /v1/search?q=',
+        'GET /v1/launches?limit=&q=&category=',
+        'GET /v1/launches/:package',
+        'GET /v1/widget',
+        'GET /v1/wallet/:address',
+        'POST /v1/auth/verify',
+        'GET /v1/swap/quote',
+        'POST /v1/swap/tx',
+        'POST /v1/rpc',
+        'GET /v1/prices?mints=',
+        'GET /v1/balances/:address',
+        'GET /v1/id/:name',
+        'GET /v1/ids?query=&page=&pageSize=&sortBy=',
+        'GET /v1/ids/by-owner/:address',
+        'GET /v1/stake',
+        'GET /v1/stake/:address',
+        'GET /v1/network',
+        'GET /v1/messages/quota',
+        'POST /v1/messages/claim',
+        'GET /v1/messages/inbox/:address',
       ],
     })
   }
@@ -483,8 +584,10 @@ async function route(request, env, ctx) {
     if ((match = m(/^\/v1\/ohlcv\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) {
       return json(withAttribution(await getOhlcv(env, ctx, match[1], url.searchParams.get('timeframe'))))
     }
-    if ((match = m(/^\/v1\/pools\/(trending|new)$/))) return json(withAttribution(await getPoolList(env, ctx, match[1])))
-    if (path === '/v1/search') return json(withAttribution(await searchPools(env, ctx, url.searchParams.get('q') || '')))
+    if ((match = m(/^\/v1\/pools\/(trending|new)$/)))
+      return json(withAttribution(await getPoolList(env, ctx, match[1])))
+    if (path === '/v1/search')
+      return json(withAttribution(await searchPools(env, ctx, url.searchParams.get('q') || '')))
     if (path === '/v1/launches') {
       return json(
         await getLaunches(env, ctx, {
@@ -526,7 +629,12 @@ async function route(request, env, ctx) {
           // When the Worker has no fresh or cached CoinGecko price the widget fetches the same public,
           // keyless CoinGecko onchain (GeckoTerminal) endpoint from the phone.
           fallback: skr ? null : 'direct-public',
-          launches: launches.apps.map((a) => ({ name: a.name, package: a.package, category: a.category, firstSeenAt: a.firstSeenAt })),
+          launches: launches.apps.map((a) => ({
+            name: a.name,
+            package: a.package,
+            category: a.category,
+            firstSeenAt: a.firstSeenAt,
+          })),
           updatedAt: new Date().toISOString(),
         }),
       )
@@ -554,34 +662,69 @@ async function route(request, env, ctx) {
 // CoinGecko is rate-limiting Cloudflare. With COINGECKO_API_KEY set the same code uses the keyed API.
 const WARM_KEYS = [`token:${SKR_MINT}`, 'pools:trending', 'pools:new', 'catalog:v1']
 
-const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+/**
+ * Cron warmer. With a key every step runs each tick. Without a key (GeckoTerminal public API, ~5 calls/min per shared
+ * IP) each tick refreshes only STEPS_PER_TICK steps in rotation, retrying 429s, so the whole set is refreshed about
+ * every 15 minutes while staying far below the limit.
+ */
+const STEPS_PER_TICK = 2
 
 async function warm(env, ctx) {
-  const results = {}
-  const step = async (name, fn) => {
+  const keyed = Boolean(env.COINGECKO_API_KEY)
+  const prev = (env.CACHE && (await env.CACHE.get('warm:last', 'json').catch(() => null))) || null
+  const results = { ...(prev?.results || {}) }
+  const doneAt = { ...(prev?.doneAt || {}) }
+  const run = async (name, fn) => {
     try {
       const v = await fn()
       results[name] = v && v.stale ? 'stale' : 'ok'
+      if (!(v && v.stale)) doneAt[name] = new Date().toISOString()
     } catch (e) {
       results[name] = `error: ${String(e?.message || e).slice(0, 80)}`
     }
-    await pause(env.COINGECKO_API_KEY ? 200 : 2500)
   }
   const force = { force: true }
-  cgWarming = true
-  let skr = null
-  await step('skr', async () => (skr = await getToken(env, ctx, SKR_MINT, force)))
-  const topPool = skr?.pools?.[0]?.address
-  if (topPool) {
-    await step('ohlcv:hour', () => getOhlcv(env, ctx, topPool, 'hour', force))
-    await step('ohlcv:day', () => getOhlcv(env, ctx, topPool, 'day', force))
+  const steps = [
+    ['skr', () => getToken(env, ctx, SKR_MINT, force)],
+    [
+      'ohlcv:hour',
+      async () => getOhlcv(env, ctx, (await getToken(env, ctx, SKR_MINT)).pools?.[0]?.address, 'hour', force),
+    ],
+    [
+      'ohlcv:day',
+      async () => getOhlcv(env, ctx, (await getToken(env, ctx, SKR_MINT)).pools?.[0]?.address, 'day', force),
+    ],
+    ['pools:trending', () => getPoolList(env, ctx, 'trending', force)],
+    ['pools:new', () => getPoolList(env, ctx, 'new', force)],
+  ]
+  let chosen = steps
+  let cursor = 0
+  if (!keyed) {
+    cursor = Number((env.CACHE && (await env.CACHE.get('warm:cursor'))) || 0) % steps.length
+    chosen = Array.from({ length: STEPS_PER_TICK }, (_, i) => steps[(cursor + i) % steps.length])
   }
-  await step('pools:trending', () => getPoolList(env, ctx, 'trending', force))
-  await step('pools:new', () => getPoolList(env, ctx, 'new', force))
-  await step('catalog', () => getCatalog(env, ctx, force))
-  cgWarming = false
-  const rec = { at: new Date().toISOString(), coingeckoSource: coingeckoSource(env), results }
-  if (env.CACHE) await env.CACHE.put('warm:last', JSON.stringify(rec), { expirationTtl: 7 * 86400 }).catch(() => {})
+  cgWarming = true
+  try {
+    for (const [name, fn] of chosen) {
+      await run(name, fn)
+      await pause(keyed ? 200 : 1500)
+    }
+  } finally {
+    cgWarming = false
+  }
+  await run('catalog', () => getCatalog(env, ctx, force))
+  const rec = {
+    at: new Date().toISOString(),
+    coingeckoSource: coingeckoSource(env),
+    upstream: keyed ? 'coingecko-api' : 'geckoterminal-public',
+    ranThisTick: chosen.map((c) => c[0]).concat('catalog'),
+    results,
+    doneAt,
+  }
+  if (env.CACHE) {
+    await env.CACHE.put('warm:last', JSON.stringify(rec), { expirationTtl: 7 * 86400 }).catch(() => {})
+    if (!keyed) await env.CACHE.put('warm:cursor', String((cursor + STEPS_PER_TICK) % steps.length)).catch(() => {})
+  }
   return rec
 }
 

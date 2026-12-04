@@ -1,6 +1,6 @@
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget'
 
-import { publicCoingeckoUrl, SKR_MINT } from '@/shared/coingecko'
+import { GT_ACCEPT, publicCoingeckoUrl, SKR_MINT } from '@/shared/coingecko'
 
 import { getWidgetSnapshot, setWidgetSnapshot } from '../alerts-store'
 import { SkrWidget } from './SkrWidget'
@@ -16,7 +16,7 @@ type SkrQuote = { priceUsd: number | null; change24h: number | null }
 // Worker is rate-limited. Pools carry the 24h change; the first pool is the deepest.
 async function directSkr(): Promise<SkrQuote | null> {
   const path = `/onchain/networks/solana/tokens/${SKR_MINT}/pools?page=1`
-  const res = await fetch(publicCoingeckoUrl(path), { headers: { accept: 'application/json' } })
+  const res = await fetch(publicCoingeckoUrl(path), { headers: { accept: GT_ACCEPT } })
   if (!res.ok) return null
   const data = await res.json()
   const pool = data?.data?.[0]?.attributes

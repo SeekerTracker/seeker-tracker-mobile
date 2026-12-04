@@ -10,6 +10,67 @@ import { Btn, Card, Chip, ErrorNote, H, Loading, Row, Screen, Sparkline, Stat, T
 const asOf = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
+/** Headline counts. Every figure comes straight from the Worker (seekertracker.com + on-chain); nothing is estimated. */
+export function TotalsCard() {
+  const net = useNetwork()
+  const dir = useSeekerIds({ query: '', page: 1, sortBy: 'newest' })
+  const stake = useStakeOverview()
+  const n = net.data
+  const registered = n?.totalIds ?? dir.data?.totalIds ?? null
+  const listed = dir.data?.total ?? null
+  const dash = (v: number | null | undefined) => (v == null ? '—' : fmtNum(v, 0))
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T bold size={17}>
+          Seeker totals
+        </T>
+        <T muted size={12}>
+          Active as of {asOf(n?.activeAsOf)}
+        </T>
+      </Row>
+      <Row style={{ flexWrap: 'wrap' }} gap={12}>
+        <Stat
+          label="Seeker IDs registered"
+          value={
+            <T bold size={22}>
+              {dash(registered)}
+            </T>
+          }
+        />
+        <Stat
+          label="Listed in directory"
+          value={
+            <T bold size={22}>
+              {dash(listed)}
+            </T>
+          }
+        />
+        <Stat
+          label="Active Seekers (daily)"
+          value={
+            <T bold size={22}>
+              {dash(n?.dailyActive)}
+            </T>
+          }
+        />
+        <Stat
+          label="SKR stakers"
+          value={
+            <T bold size={22}>
+              {dash(stake.data?.stakers)}
+            </T>
+          }
+        />
+      </Row>
+      <T muted size={11}>
+        Genesis Token holder count isn’t published by any source this app uses, so it isn’t shown. Stakers are wallets
+        with SKR staked on-chain.
+      </T>
+    </Card>
+  )
+}
+
 export function NetworkCard() {
   const net = useNetwork()
   if (net.isLoading) return <Loading />
@@ -117,6 +178,7 @@ export function SeekersScreen() {
 
   return (
     <Screen refreshing={net.isRefetching} onRefresh={() => void net.refetch()}>
+      <TotalsCard />
       <Card>
         <T bold size={17}>
           Find a Seeker ID
@@ -164,7 +226,9 @@ export function SeekersScreen() {
           <T muted size={12}>
             {ids.data?.total != null
               ? query || ids.data.totalIds == null
-                ? `${fmtNum(ids.data.total, 0)} IDs`
+                ? query
+                  ? `${fmtNum(ids.data.total, 0)} ${ids.data.total === 1 ? 'result' : 'results'}`
+                  : `${fmtNum(ids.data.total, 0)} IDs`
                 : `${fmtNum(ids.data.total, 0)} listed · ${fmtNum(ids.data.totalIds, 0)} registered`
               : ''}
           </T>

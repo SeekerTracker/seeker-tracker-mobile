@@ -1,5 +1,6 @@
 import {
   buildTokenPayload,
+  GT_ACCEPT,
   multiTokensPath,
   normalizeMultiTokens,
   normalizeOhlcv,
@@ -80,8 +81,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 let directUntil = 0
 
 async function publicCoingecko(path: string) {
-  const res = await fetch(publicCoingeckoUrl(path), { headers: { accept: 'application/json' } })
-  if (!res.ok) throw new ApiError(`CoinGecko ${res.status}`, res.status)
+  const res = await fetch(publicCoingeckoUrl(path), { headers: { accept: GT_ACCEPT } })
+  if (!res.ok) throw new ApiError(`GeckoTerminal ${res.status}`, res.status)
   return res.json()
 }
 
@@ -127,7 +128,7 @@ async function viaCoingecko<T>(workerPath: string, direct: () => Promise<T>): Pr
 
 export const api = {
   token: (mint: string) =>
-    viaCoingecko<TokenPayload>(`/v1/token/${mint}`, () => buildTokenPayload(publicCoingecko, mint)),
+    viaCoingecko<TokenPayload>(`/v1/token/${mint}`, () => buildTokenPayload(publicCoingecko, mint, { coins: false })),
   ohlcv: (pool: string, timeframe: 'minute' | 'hour' | 'day' = 'hour') =>
     viaCoingecko<{ candles: Candle[] }>(`/v1/ohlcv/${pool}?timeframe=${timeframe}`, async () =>
       normalizeOhlcv(await publicCoingecko(ohlcvPath(pool, timeframe)), pool, timeframe),

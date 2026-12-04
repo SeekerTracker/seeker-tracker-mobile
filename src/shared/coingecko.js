@@ -3,9 +3,18 @@
 
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
 export const SOL_MINT = 'So11111111111111111111111111111111111111112'
-export const ATTRIBUTION = { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com/' }
+export const ATTRIBUTION = {
+  text: 'Data provided by CoinGecko',
+  url: 'https://www.coingecko.com/',
+  // CoinGecko's attribution guide asks for this wording next to on-chain (GeckoTerminal) data.
+  onchainText: 'On-chain data powered by GeckoTerminal',
+  onchainUrl: 'https://www.geckoterminal.com/',
+}
 
 /** Public (keyless) URL for a CoinGecko v3 path. Onchain paths are served publicly by GeckoTerminal, CoinGecko's onchain API. */
+// GeckoTerminal asks API clients to pin a version via the Accept header.
+export const GT_ACCEPT = 'application/json;version=20230302'
+
 export function publicCoingeckoUrl(path) {
   if (path.startsWith('/onchain/')) return 'https://api.geckoterminal.com/api/v2' + path.slice('/onchain'.length)
   return 'https://api.coingecko.com/api/v3' + path
@@ -109,21 +118,40 @@ export const coinPath = (id) =>
   `/coins/${id}?localization=false&tickers=false&community_data=false&developer_data=false&sparkline=true`
 export const ohlcvPath = (pool, tf) =>
   `/onchain/networks/solana/pools/${pool}/ohlcv/${tf}?aggregate=${tf === 'minute' ? 15 : 1}&limit=96&currency=usd`
+/** 7 days of 4h candles for a pool: GeckoTerminal-only replacement for /coins/{id} sparkline and 7d change. */
+export const sparklinePath = (pool) =>
+  `/onchain/networks/solana/pools/${pool}/ohlcv/hour?aggregate=4&limit=42&currency=usd`
 export const poolListPath = (kind) =>
   `/onchain/networks/solana/${kind === 'new' ? 'new_pools' : 'trending_pools'}?include=base_token,quote_token&page=1`
 export const searchPath = (q) =>
   `/onchain/search/pools?query=${encodeURIComponent(q)}&network=solana&include=base_token,quote_token&page=1`
 
+/** Market block built only from GeckoTerminal data: 24h change from the top pool, 7d change and sparkline from OHLCV. */
+export function marketFromOnchain(pools, ohlcvPayload, coingeckoId) {
+  const market = { change24h: pools[0]?.change24h ?? null }
+  const list = (ohlcvPayload?.data?.attributes?.ohlcv_list || []).slice().sort((a, b) => a[0] - b[0])
+  if (list.length >= 2) {
+    const first = list[0][1]
+    const last = list[list.length - 1][4]
+    if (first > 0) market.change7d = ((last - first) / first) * 100
+    market.sparkline7d = list.map((c) => c[4])
+  }
+  if (coingeckoId) market.coingeckoUrl = `https://www.coingecko.com/en/coins/${coingeckoId}`
+  return market
+}
+
 /**
- * Builds the full token payload (token + market + pools) from a CoinGecko fetcher.
- * `fetcher(path)` returns parsed JSON for a CoinGecko v3 path.
+ * Builds the full token payload (token + market + pools) from a fetcher.
+ * `fetcher(path)` returns parsed JSON for a CoinGecko v3 path (`/onchain/...` or `/coins/...`).
+ * With `coins: false` (no API key) only GeckoTerminal onchain paths are used: the market block is derived from
+ * the top pool and its OHLCV instead of /coins/{id}.
  */
-export async function buildTokenPayload(fetcher, mint) {
+export async function buildTokenPayload(fetcher, mint, { coins = true } = {}) {
   const p = tokenPaths(mint)
   const [tokenRes, poolsRes] = await Promise.all([fetcher(p.token), fetcher(p.pools)])
   const token = normalizeOnchainToken(tokenRes)
   let market = null
-  if (token.coingeckoId) {
+  if (coins && token.coingeckoId) {
     try {
       market = normalizeCoinMarket(await fetcher(coinPath(token.coingeckoId)))
     } catch {
@@ -131,7 +159,17 @@ export async function buildTokenPayload(fetcher, mint) {
     }
   }
   const pools = normalizePools(poolsRes)
-  if (!market && pools[0]) market = { change24h: pools[0].change24h }
+  if (!market) {
+    let spark = null
+    if (pools[0]) {
+      try {
+        spark = await fetcher(sparklinePath(pools[0].address))
+      } catch {
+        spark = null
+      }
+    }
+    market = marketFromOnchain(pools, spark, token.coingeckoId)
+  }
   return { token, market, pools, updatedAt: new Date().toISOString() }
 }
 

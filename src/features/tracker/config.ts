@@ -5,4 +5,5 @@ export const API_URL = (
 ).replace(/\/$/, '')
 export const SEEKER_TRACKER_URL = 'https://seekertracker.com'
 export const COINGECKO_URL = 'https://www.coingecko.com/'
+export const GECKOTERMINAL_URL = 'https://www.geckoterminal.com/'
 export const SKR_DECIMALS = 6
