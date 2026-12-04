@@ -21,8 +21,23 @@ export class ApiError extends Error {
   }
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Right after a Mobile Wallet Adapter round-trip Android can briefly report the network as unavailable
+// (UnknownHostException) while the app returns to the foreground, so retry network-level failures.
+async function fetchWithRetry(url: string, init: RequestInit, attempts = 4): Promise<Response> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(url, init)
+    } catch (e) {
+      if (i >= attempts - 1) throw e
+      await sleep(800 * (i + 1))
+    }
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetchWithRetry(`${API_URL}${path}`, {
     ...init,
     headers: { accept: 'application/json', 'content-type': 'application/json', ...(init?.headers || {}) },
   })

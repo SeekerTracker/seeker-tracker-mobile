@@ -11,9 +11,13 @@ Seeker owners. It's built on the data behind [seekertracker.com](https://seekert
 
 **Download the APK:** [Releases → latest](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest)
 
-| Pulse | New dApps | Markets | Wallet |
+| Pulse | Markets (SKR pools) | Wallet: SIWS verified via MWA | Swap via MWA |
 | --- | --- | --- | --- |
-| ![Pulse](docs/screenshots/pulse.png) | ![Launches](docs/screenshots/launches.png) | ![Markets](docs/screenshots/markets.png) | ![Wallet](docs/screenshots/wallet.png) |
+| ![Pulse](docs/screenshots/pulse.png) | ![Markets](docs/screenshots/markets.png) | ![Wallet](docs/screenshots/wallet.png) | ![Swap](docs/screenshots/swap.png) |
+
+Screenshots are from the release APK on an Android 15 emulator with Solana Mobile's Fake Wallet. Connect, Sign In With
+Solana (verified by the Worker), the SOL→SKR Jupiter swap (signed via MWA) and the launch notifications were all tested
+end to end.
 
 ## What it does
 

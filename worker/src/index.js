@@ -279,9 +279,17 @@ async function verifySignIn(env, ctx, request) {
     throw new HttpError(400, 'address, signedMessage and signature (base64) are required')
   }
   const addr = assertAddress(body.address)
-  const messageBytes = b64ToBytes(body.signedMessage)
-  const signature = b64ToBytes(body.signature)
-  const message = new TextDecoder().decode(messageBytes)
+  let messageBytes = b64ToBytes(body.signedMessage)
+  let signature = b64ToBytes(body.signature)
+  // Some MWA/wallet-ui versions hand back base64 text as bytes; unwrap one extra base64 layer if needed.
+  const asText = (bytes) => new TextDecoder().decode(bytes)
+  const isB64 = (t) => /^[A-Za-z0-9+/=\s]+$/.test(t)
+  if (signature.length !== 64 && isB64(asText(signature))) signature = b64ToBytes(asText(signature).trim())
+  if (!asText(messageBytes).includes('wants you to sign in') && isB64(asText(messageBytes))) {
+    messageBytes = b64ToBytes(asText(messageBytes).trim())
+  }
+  if (signature.length !== 64) throw new HttpError(400, `Unexpected signature length ${signature.length}`)
+  const message = asText(messageBytes)
   const lines = message.split('\n')
   const errors = []
   if (![APP_DOMAIN, 'seeker-tracker-mobile'].some((d) => lines[0]?.startsWith(`${d} wants you to sign in with your Solana account:`))) errors.push('domain')
