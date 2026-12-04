@@ -38,7 +38,9 @@ export function SettingsFeatureEntry() {
                 <Card.Title className="flex-1 text-xl font-bold">Wallet tools</Card.Title>
                 <Ionicons color={tintColor} name="chevron-forward" size={18} />
               </View>
-              <Card.Description className="leading-relaxed">Sign a message, sign in, or send a memo transaction via Mobile Wallet Adapter (works on devnet).</Card.Description>
+              <Card.Description className="leading-relaxed">
+                Sign a message, sign in, or send a memo transaction via Mobile Wallet Adapter (works on devnet).
+              </Card.Description>
             </Card>
           </Pressable>
         </Link>

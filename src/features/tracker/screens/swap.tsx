@@ -1,5 +1,5 @@
-import { getBase64Encoder, getBase58Decoder, getTransactionDecoder } from '@solana/kit'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { getBase64Encoder, getTransactionDecoder } from '@solana/kit'
+import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Linking, TextInput, View } from 'react-native'
@@ -18,7 +18,7 @@ export function SwapScreen() {
   const mint = params.mint || SKR_MINT
   const symbol = params.symbol || 'SKR'
   const decimals = Number(params.decimals || 6)
-  const wallet = useMobileWallet()
+  const wallet = useAppWallet()
   const { client, cluster } = useAppCluster()
   const out = useToken(mint)
   const [amount, setAmount] = useState('0.05')
@@ -58,12 +58,11 @@ export function SwapScreen() {
     setError(null)
     setSig(null)
     try {
-      const account = wallet.account ?? (await wallet.connect())
-      const { swapTransaction } = await api.swapTx(quote, account.address.toString())
+      const owner = await wallet.ensureConnected()
+      const { swapTransaction } = await api.swapTx(quote, owner)
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
       const { context } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
-      const signature = await wallet.signAndSendTransaction(tx, context.slot)
-      setSig(getBase58Decoder().decode(signature))
+      setSig(await wallet.signAndSend(tx, context.slot))
     } catch (e) {
       setError(e)
     } finally {
@@ -74,15 +73,23 @@ export function SwapScreen() {
   const outAmount = quote ? Number(quote.outAmount) / 10 ** decimals : null
   return (
     <Screen>
-      <T bold size={22}>Buy {symbol} with SOL</T>
+      <T bold size={22}>
+        Buy {symbol} with SOL
+      </T>
       {!isMainnet ? (
         <Card style={{ borderColor: C.warn }}>
-          <T color={C.warn} bold>Switch to Mainnet to swap</T>
-          <T muted size={13}>Jupiter routes only exist on mainnet. Change the network in Settings → Cluster.</T>
+          <T color={C.warn} bold>
+            Switch to Mainnet to swap
+          </T>
+          <T muted size={13}>
+            Jupiter routes only exist on mainnet. Change the network in Settings → Cluster.
+          </T>
         </Card>
       ) : null}
       <Card>
-        <T muted size={12}>You pay (SOL)</T>
+        <T muted size={12}>
+          You pay (SOL)
+        </T>
         <TextInput
           value={amount}
           onChangeText={setAmount}
@@ -96,15 +103,25 @@ export function SwapScreen() {
         </Row>
       </Card>
       <Card>
-        <T muted size={12}>You receive (est.)</T>
-        <T bold size={26}>{quoting ? '…' : outAmount !== null ? `${fmtNum(outAmount, 4)} ${symbol}` : '—'}</T>
+        <T muted size={12}>
+          You receive (est.)
+        </T>
+        <T bold size={26}>
+          {quoting ? '…' : outAmount !== null ? `${fmtNum(outAmount, 4)} ${symbol}` : '—'}
+        </T>
         {outAmount !== null && out.data?.token.priceUsd ? (
-          <T muted size={12}>≈ {fmtUsd(outAmount * out.data.token.priceUsd)} at CoinGecko price</T>
+          <T muted size={12}>
+            ≈ {fmtUsd(outAmount * out.data.token.priceUsd)} at CoinGecko price
+          </T>
         ) : null}
         {quote ? (
           <T muted size={12}>
-            Route: {quote.routePlan?.map((r: any) => r.swapInfo?.label).filter(Boolean).join(' → ')} · impact{' '}
-            {(Number(quote.priceImpactPct) * 100).toFixed(3)}% · slippage 1%
+            Route:{' '}
+            {quote.routePlan
+              ?.map((r: any) => r.swapInfo?.label)
+              .filter(Boolean)
+              .join(' → ')}{' '}
+            · impact {(Number(quote.priceImpactPct) * 100).toFixed(3)}% · slippage 1%
           </T>
         ) : null}
       </Card>
@@ -118,13 +135,23 @@ export function SwapScreen() {
       {error ? <ErrorNote error={error} /> : null}
       {sig ? (
         <Card style={{ borderColor: C.mint }}>
-          <T color={C.mint} bold>Swap sent</T>
-          <T muted size={12} numberOfLines={1}>{sig}</T>
-          <Btn title="View on Solscan" variant="ghost" onPress={() => Linking.openURL(`https://solscan.io/tx/${sig}`)} />
+          <T color={C.mint} bold>
+            Swap sent
+          </T>
+          <T muted size={12} numberOfLines={1}>
+            {sig}
+          </T>
+          <Btn
+            title="View on Solscan"
+            variant="ghost"
+            onPress={() => Linking.openURL(`https://solscan.io/tx/${sig}`)}
+          />
         </Card>
       ) : null}
       <View style={{ gap: 4 }}>
-        <T muted size={11}>Quotes and routing by Jupiter. Your wallet signs the transaction via Mobile Wallet Adapter.</T>
+        <T muted size={11}>
+          Quotes and routing by Jupiter. Your wallet signs the transaction via Seeker Connect or Mobile Wallet Adapter.
+        </T>
         <CoinGeckoAttribution />
       </View>
     </Screen>

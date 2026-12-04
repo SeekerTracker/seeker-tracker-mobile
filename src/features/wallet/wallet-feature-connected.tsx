@@ -1,27 +1,35 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Link } from 'expo-router'
+import { Link, useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { MyStakeCard, MySeekerIdCard, PortfolioCard } from '@/features/tracker/screens/portfolio'
+import { SeekerCard } from '@/features/tracker/screens/seeker-card'
+import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
-import { SeekerCard } from '@/features/tracker/screens/seeker-card'
 
-export function WalletFeatureConnected({
-  account,
-  wallet,
-}: {
-  account: Account
-  wallet: ReturnType<typeof useMobileWallet>
-}) {
+export function WalletFeatureConnected() {
   const { tintColor } = useTheme()
+  const router = useRouter()
+  const wallet = useAppWallet()
+  const account = wallet.account!
+  const address = account.address.toString()
 
   return (
     <View className="gap-6">
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
-      <SeekerCard wallet={wallet} />
+      <SeekerCard />
+      <PortfolioCard address={address} />
+      <MyStakeCard address={address} />
+      <MySeekerIdCard address={address} />
+      <Button variant="outline" onPress={() => router.push('/seekers/messages' as never)}>
+        <View className="flex-row items-center justify-center gap-2">
+          <Ionicons color={tintColor} name="chatbubbles-outline" size={18} />
+          <Button.Label>Messages</Button.Label>
+        </View>
+      </Button>
       <WalletFeatureBalance account={account} />
       <Link asChild href="./activity">
         <Button variant="outline">

@@ -23,10 +23,13 @@ export function LaunchDetailScreen() {
           <Row gap={14}>
             <Avatar uri={app.icon} label={app.name} size={72} />
             <View style={{ flex: 1, gap: 3 }}>
-              <T bold size={22}>{app.name}</T>
+              <T bold size={22}>
+                {app.name}
+              </T>
               <T muted>{app.subtitle}</T>
               <T size={12} color={C.teal}>
-                {app.category} {app.version ? `· v${app.version}` : ''} {app.rating ? `· ★ ${app.rating.toFixed(1)} (${app.reviews})` : ''}
+                {app.category} {app.version ? `· v${app.version}` : ''}{' '}
+                {app.rating ? `· ★ ${app.rating.toFixed(1)} (${app.reviews})` : ''}
               </T>
             </View>
           </Row>
@@ -44,21 +47,30 @@ export function LaunchDetailScreen() {
             </T>
           </Card>
           <Row gap={10} style={{ flexWrap: 'wrap' }}>
-            {app.website ? <Btn title="Website" variant="ghost" icon="globe-outline" onPress={() => Linking.openURL(app.website!)} /> : null}
+            {app.website ? (
+              <Btn title="Website" variant="ghost" icon="globe-outline" onPress={() => Linking.openURL(app.website!)} />
+            ) : null}
             {app.twitter ? (
-              <Btn title={`@${app.twitter}`} variant="ghost" icon="logo-twitter" onPress={() => Linking.openURL(`https://x.com/${app.twitter}`)} />
+              <Btn
+                title={`@${app.twitter}`}
+                variant="ghost"
+                icon="logo-twitter"
+                onPress={() => Linking.openURL(`https://x.com/${app.twitter}`)}
+              />
             ) : null}
             <Btn title="Seeker Tracker" variant="ghost" icon="open-outline" onPress={() => Linking.openURL(app.url)} />
           </Row>
 
           <H>Token search on CoinGecko</H>
           <T muted size={12}>
-            Solana pools whose name matches “{app.name}”. These are search results, not verified links to this app — always check the
-            contract before trading.
+            Solana pools whose name matches “{app.name}”. These are search results, not verified links to this app —
+            always check the contract before trading.
           </T>
           {tokens.isLoading ? <Loading /> : null}
           {tokens.data?.pools.length === 0 ? <T muted>No matching tokens found.</T> : null}
-          {tokens.data?.pools.slice(0, 5).map((p) => <PoolRow key={p.address} pool={p} />)}
+          {tokens.data?.pools.slice(0, 5).map((p) => (
+            <PoolRow key={p.address} pool={p} />
+          ))}
           <CoinGeckoAttribution />
         </>
       ) : null}

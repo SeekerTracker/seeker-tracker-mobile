@@ -1,101 +1,127 @@
-# Seeker Tracker — native Android app
+# Seeker Tracker: native Android app
 
-**The Seeker dApp Store and its long-tail tokens, in your pocket.** A native Android app (Expo / React Native) for Solana
-Seeker owners. It's built on the data behind [seekertracker.com](https://seekertracker.com), with token data from
-**CoinGecko's onchain API**.
-
-> Built from 1 Dec 2026 for the Superteam Earn × CoinGecko track
-> [“Long Tail: Seeker Mobile Apps with CoinGecko Data”](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data/).
-> Scaffolded with `npx solana-mobile@latest create` using the official **expo-kit-wallet** template
-> (templates.solanamobile.com).
+**The Seeker dApp Store, Seeker IDs and long-tail Solana tokens, in your pocket.** Seeker Tracker is a native Android
+app (Expo / React Native, package `com.seekertracker.mobile`) for Solana Seeker owners. It uses the data behind
+[seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API**.
 
 **Download the APK:** [Releases → latest](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest)
 
-| Pulse | Markets (SKR pools) | Wallet: SIWS verified via MWA | Swap via MWA |
+| Pulse | Markets (SKR pools) | Wallet | Swap |
 | --- | --- | --- | --- |
 | ![Pulse](docs/screenshots/pulse.png) | ![Markets](docs/screenshots/markets.png) | ![Wallet](docs/screenshots/wallet.png) | ![Swap](docs/screenshots/swap.png) |
 
-Screenshots are from the release APK on an Android 15 emulator with Solana Mobile's Fake Wallet. Connect, Sign In With
-Solana (verified by the Worker), the SOL→SKR Jupiter swap (signed via MWA) and the launch notifications were all tested
-end to end.
+These screenshots come from the v1.0.0 build on an Android 15 emulator with Solana Mobile's Fake Wallet. Screens added
+in v1.1.0 (Seekers tab, messages, portfolio, ID card) are not pictured yet.
+
+## Built during the hackathon (from 1 Dec 2026)
+
+This app was built for the Superteam Earn × CoinGecko track
+[“Long Tail: Seeker Mobile Apps with CoinGecko Data”](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data/).
+The repository's first commit is dated 5 Dec 2026. It was scaffolded with `npx solana-mobile@latest create` from the
+official **expo-kit-wallet** template. seekertracker.com (the website) existed before the hackathon. This app, its
+Cloudflare Worker API, and everything listed below were built during it.
 
 ## What it does
 
-- **Pulse:** live SKR price, 24h and 7d change, 7-day sparkline, market cap, onchain liquidity and volume. It also shows
-  the newest Seeker dApp Store launches and the tokens trading against SKR.
-- **New dApps:** a feed of every app on the Seeker dApp Store, newest first, from Seeker Tracker's catalog (1,600+
-  apps). It has search and category filters. Each app page links to the dApp Store, the app's website and its X
-  account. It also runs a **CoinGecko onchain token search** for the app, clearly labelled as unverified search results.
-- **Markets:** all **SKR pools**, including long-tail tokens priced in SKR, plus **trending** and **new** Solana pools
-  and onchain search. Token pages show OHLCV charts (15m/1h/1d), liquidity, volume, market cap/FDV and pool lists.
-- **Alerts:**
-  - local notifications for new dApp launches and SKR moves of ±3/5/10/20%
-  - per-token **price or liquidity** alerts above or below a value
-  - checks run in the background about every 15 minutes (expo-background-task)
-- **Home-screen widget:** “SKR Pulse” shows the SKR price and 24h change plus the latest launches
-  (react-native-android-widget).
-- **Wallet (Mobile Wallet Adapter):**
-  - connect your wallet
-  - **Sign In With Solana**, verified server-side, plus a **Seeker Genesis Token** check
-  - SKR and SOL balances with USD value
-  - **one-tap SOL→SKR (or any token) swap**: a Jupiter route, signed and sent by your wallet over MWA
-- Runs on **mainnet** by default. Devnet and testnet can be picked in Settings → Cluster. The Wallet tools (sign
-  message, sign-in, memo transaction) work on devnet.
+Six tabs:
+
+- **Pulse:** SKR price, 24h and 7d change, 7-day sparkline, market cap, liquidity and volume (CoinGecko), the newest
+  Seeker dApp Store launches, and up to three SKR pools.
+- **New dApps:** the Seeker dApp Store catalog (via seekertracker.com), newest first, with search, category chips and a
+  detail page per app. CoinGecko pools that match the app's name are shown as unverified matches.
+- **Markets:** SKR pools, trending and new Solana pools, pool search, and token pages with price, a close-price chart
+  (15m, 1h or 1d), liquidity, volume, market cap, FDV, pools, and local price or liquidity alerts.
+- **Seekers:**
+  - **Seeker ID lookup:** type a `.skr` name to see its owner (resolved onchain), rank, SOL and SKR balances, SKR
+    staked and Genesis Token status.
+  - **Directory:** browse all Seeker IDs (newest, oldest or A–Z), with paging and filtering.
+  - **Seeker network:** daily, weekly and monthly active Seekers from the Seeker Tracker activity scanner, always shown
+    with its "as of" date, plus total IDs and new IDs per day.
+  - **SKR staking:** total SKR staked and the guardian list (read onchain from the SKR staking program), the staker
+    count, and an estimated APY. The APY is past share-price growth, annualised, not a promise.
+  - **Messages:** see below.
+- **Wallet:** "Connect with Seeker" (Seeker Connect), with Mobile Wallet Adapter as the fallback. Once connected it
+  shows:
+  - the Seeker profile card, with Sign In With Solana verified by the Worker
+  - a **portfolio** of every token in the wallet, priced with CoinGecko onchain data
+  - **my SKR stake** (staked, rewards earned, deposited, unstaking)
+  - a **shareable Seeker ID card** (PNG through the Android share sheet)
+  - links to Messages and Activity
+- **Alerts:** toggles for new-launch and SKR-move notifications, per-token alerts, a "Check now" button, the cluster
+  picker and the wallet tools from the template.
+
+Also included:
+
+- **Onchain messages to a `.skr`.** A message is a memo transaction from your wallet to the `.skr` owner's wallet: a
+  0-SOL transfer, so it shows in their history, plus the memo text. You only pay the network fee. The inbox lists
+  Seeker Tracker messages from the wallet's recent history.
+  - **Gate (enforced by the Worker for messages sent through this app):** you must be signed in with Solana. You get
+    3 free messages per Seeker Genesis Token per UTC day. After that the sender must hold at least 100,000
+    $TRACKER (mint `ehipS3kn9GUSnEMgtB9RxCNBVfH5gTNRVxNtqFTBAGS`).
+  - Memos are public, and any other wallet can send a memo directly. The gate only applies inside Seeker Tracker.
+- **Jupiter swap:** SOL to any token, signed via Seeker Connect or MWA.
+- **Local notifications** for new dApp launches and alerts, plus a **background check** every 15 minutes (Android
+  WorkManager via `expo-background-task`).
+- **SKR Pulse home-screen widget:** SKR price and the latest launches.
 
 ## How CoinGecko API is used
 
-All CoinGecko calls go through a small **Cloudflare Worker** (`worker/`) that we control. The API key is a Worker secret
-(`COINGECKO_API_KEY`), so **no key ships in the APK or this repo**.
+All token data comes from CoinGecko. Onchain endpoints use network `solana`.
 
-| App feature | CoinGecko endpoint |
+| Feature | CoinGecko endpoint |
 | --- | --- |
-| SKR / token header (price, FDV, market cap, liquidity, volume) | `GET /onchain/networks/solana/tokens/{address}` |
-| Pools for a token, the SKR pair list | `GET /onchain/networks/solana/tokens/{address}/pools?include=base_token,quote_token` |
-| 24h/7d change, 7-day sparkline, rank | `GET /coins/{id}?sparkline=true` (id from `coingecko_coin_id`) |
-| Price charts | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{minute|hour|day}` |
-| Trending / new pools | `GET /onchain/networks/solana/trending_pools`, `/new_pools` |
-| Token search (Markets, dApp pages) | `GET /onchain/search/pools?network=solana` |
-| Alerts and widget | the same token endpoints, polled in the background |
+| SKR / token header | `/onchain/networks/solana/tokens/{mint}` and, when a CoinGecko coin id exists, `/coins/{id}` (7-day sparkline, 24h/7d change) |
+| Token pools | `/onchain/networks/solana/tokens/{mint}/pools` |
+| Price chart | `/onchain/networks/solana/pools/{pool}/ohlcv/{minute\|hour\|day}` |
+| Trending / new pools | `/onchain/networks/solana/trending_pools`, `/new_pools` |
+| Pool search | `/onchain/search/pools?network=solana` |
+| Portfolio pricing | `/onchain/networks/solana/tokens/multi/{mints}` (30 per call) |
+| Widget | the token payload above (Worker), falling back to `/onchain/networks/solana/tokens/{SKR}/pools` from the phone |
 
-The Worker normalises the responses (`src/shared/coingecko.js`, shared with the app) and caches them at the edge for
-60–300 seconds. With an Analyst/Pro key it calls `pro-api.coingecko.com`. With no key configured it uses CoinGecko's
-keyless public API. Because shared Cloudflare IPs get rate-limited on that public API, the Worker can then tell the app
-to call the same **public, keyless** endpoint directly. No key is involved either way.
-
-Every screen that shows CoinGecko data carries **“Data provided by CoinGecko”**, linked to coingecko.com, following the
-attribution guide.
+- **Normal path:** the app calls the Seeker Tracker Mobile API (a Cloudflare Worker in `worker/`), which holds the
+  CoinGecko key (`COINGECKO_API_KEY`, Analyst/Pro or Demo) and caches responses in Workers KV. If CoinGecko errors, the
+  Worker serves the last good value marked `stale`.
+- **Keyless fallback:** without a key, the Worker uses CoinGecko's public API, which often rate-limits shared Cloudflare
+  IPs. When that happens the Worker answers `fallback: "direct-public"`, and the app (and the widget) call the same
+  **public, keyless** CoinGecko onchain endpoint directly from the phone. No API key is ever shipped in the APK.
+- "Data provided by CoinGecko" attribution, linking to coingecko.com, appears on every screen and on the widget where
+  CoinGecko data is shown.
 
 ## How Solana Mobile is used
 
-- **Template:** `npx solana-mobile@latest create seeker-tracker-mobile -t expo-kit-wallet` (Expo, React Native,
-  Solana Kit, `@wallet-ui/react-native-kit`).
-- **Mobile Wallet Adapter:**
-  - `connect`
-  - `signIn` (SIWS, domain `seekertracker.com`), verified with Ed25519 by the Worker's `POST /v1/auth/verify`
-  - `signAndSendTransaction` for Jupiter swap transactions
-  - `signMessage` and memo transactions in Wallet tools
-- **Seeker Genesis Token:** checked with `@solana-mobile/skr-genesis-token` (server-side after SIWS, so it can't be
-  spoofed by the client). Holders get a “Verified Seeker” badge and perks.
-- **SKR:** SKR balance, price, pools, alerts, the widget and swaps into SKR.
-- **dApp Store:** deep links to `solanadappstore://details?id=…` for every launch. The app has a unique package id
-  (`com.seekertracker.mobile`), adaptive icons and a release build, ready for `npx solana-mobile release`.
+- **Template:** scaffolded from the Solana Mobile `expo-kit-wallet` template.
+- **Seeker Connect** (`@solana-mobile/seeker-connect-react-native`): the primary "Connect with Seeker" button,
+  identity `https://seekertracker.com`. It goes straight to the Seeker's own wallet. Sign-in, message sending and swaps
+  use it when connected this way.
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): the fallback connection for other Android phones and
+  emulators (e.g. Fake Wallet), and the wallet tools.
+- **Sign In With Solana:** the Worker verifies the Ed25519 signature (domain `seekertracker.com`) and then issues a
+  24-hour session that is used for messaging.
+- **Seeker Genesis Token** (`@solana-mobile/skr-genesis-token`): checked server-side for the Genesis badge and for the
+  daily free-message allowance.
+- **.skr domains** (`@solana-mobile/skr-domain`): forward resolution onchain, for lookups and message recipients.
+- **SKR:** price and pools, swaps into SKR, and staking data read from the SKR staking program
+  (`SKRskrmtL83pcL4YqLWt6iPefDqwXQWHSw9S9vz94BZ`).
+- **dApp Store readiness:** release builds are signed with an upload key (kept outside the repo), and
+  `https://seekertracker.com/.well-known/assetlinks.json` declares the app's certificate.
 
 ## Architecture
 
 ```
-Android app (Expo / RN, native)  ──►  Cloudflare Worker  seeker-tracker-mobile-api
-   MWA wallet ◄── sign/send            ├─ CoinGecko (pro-api / public)   [COINGECKO_API_KEY secret]
-                                       ├─ seekertracker.com dApp catalog
-                                       ├─ Jupiter quote / swap tx
-                                       ├─ Solana JSON-RPC (allow-listed)  [SOLANA_RPC_URL secret]
-                                       └─ SIWS verify + Seeker Genesis Token check
+Android app (Expo)  ──►  Seeker Tracker Mobile API (Cloudflare Worker, worker/)
+   │                       ├─ CoinGecko (key held here, KV cache + last-good fallback)
+   │                       ├─ seekertracker.com public API (dApp catalog, Seeker IDs, activity, stakers)
+   │                       ├─ Solana RPC (balances, Genesis Token, .skr, SKR staking, memos)
+   │                       ├─ Jupiter (swap quotes / transactions)
+   │                       └─ Workers KV (cache, daily free-message counters)
+   └─ keyless CoinGecko public onchain API (only when the Worker reports a rate limit)
 ```
 
-Worker: `https://seeker-tracker-mobile-api.gm-4e8.workers.dev`. `GET /v1/health` lists the endpoints.
+The Worker lists its endpoints at `/v1/health`.
 
 ## Setup
 
-Requirements: Node 20+, JDK 17, Android SDK (or EAS).
+Requirements: Node 20+, JDK 17, Android SDK (compileSdk 36), or EAS.
 
 ```bash
 git clone https://github.com/SeekerTracker/seeker-tracker-mobile && cd seeker-tracker-mobile
@@ -106,20 +132,29 @@ npm run android                    # dev build on a device/emulator
 cd android && ./gradlew assembleRelease   # APK: android/app/build/outputs/apk/release/
 ```
 
-Worker:
+**Release signing:** set `SEEKER_TRACKER_UPLOAD_STORE_FILE`, `SEEKER_TRACKER_UPLOAD_STORE_PASSWORD`,
+`SEEKER_TRACKER_UPLOAD_KEY_ALIAS` and `SEEKER_TRACKER_UPLOAD_KEY_PASSWORD` in `~/.gradle/gradle.properties` (or as
+`ORG_GRADLE_PROJECT_*` env vars). `plugins/with-release-signing.js` wires them in at prebuild. Without them, release
+builds use the debug key.
+
+**Worker:**
 
 ```bash
 cd worker && npm install
-npx wrangler secret put COINGECKO_API_KEY   # optional (Analyst/Pro key; set COINGECKO_API_PLAN=demo for Demo)
-npx wrangler secret put SOLANA_RPC_URL      # optional mainnet RPC with token indexes
+npx wrangler kv namespace create CACHE      # put the id in wrangler.toml
+npx wrangler secret put SESSION_SECRET      # random string; signs sign-in sessions (required for messages)
+npx wrangler secret put COINGECKO_API_KEY   # optional (Analyst/Pro; set COINGECKO_API_PLAN=demo for Demo)
+npx wrangler secret put SOLANA_RPC_URL      # mainnet RPC that allows getProgramAccounts (staking, .skr)
 npx wrangler deploy
 ```
 
-**Testing with Fake Wallet:** install the Solana Mobile
-[fakewallet](https://github.com/solana-mobile/mobile-wallet-adapter/tree/main/android/fakewallet) APK on the same
-emulator or device, open Seeker Tracker → Wallet → Connect, then try **Sign in with Solana & verify Seeker**, or Settings →
-Wallet tools on devnet.
+See `.env.example` and `worker/.dev.vars.example`. Neither contains real keys.
+
+**Testing without a Seeker:** install Solana Mobile's
+[fakewallet](https://github.com/solana-mobile/mobile-wallet-adapter/tree/main/android/fakewallet) on the same
+emulator, then use **Use another wallet (Mobile Wallet Adapter)** on the Wallet tab. Seeker Connect only completes on a
+certified device such as the Seeker.
 
 ## License
 
-MIT
+Apache-2.0. See [LICENSE](LICENSE).

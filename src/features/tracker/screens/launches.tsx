@@ -36,11 +36,15 @@ export function LaunchesScreen() {
           <Chip key={c} label={c} active={category === c} onPress={() => setCategory(category === c ? '' : c)} />
         ))}
       </ScrollView>
-      <T muted size={12}>Newest first · from seekertracker.com/dapps</T>
+      <T muted size={12}>
+        Newest first · from seekertracker.com/dapps
+      </T>
       {query.isLoading ? <Loading /> : null}
       {query.error ? <ErrorNote error={query.error} onRetry={() => query.refetch()} /> : null}
       <View style={{ gap: 10 }}>
-        {query.data?.apps.map((a) => <LaunchCard key={a.package} app={a} />)}
+        {query.data?.apps.map((a) => (
+          <LaunchCard key={a.package} app={a} />
+        ))}
       </View>
       {query.data && query.data.apps.length === 0 ? <T muted>No dApps match.</T> : null}
     </Screen>

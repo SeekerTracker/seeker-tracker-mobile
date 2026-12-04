@@ -1,6 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { ComponentProps, ReactNode } from 'react'
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native'
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { COINGECKO_URL } from './config'
@@ -89,7 +99,11 @@ export function T({
 export function Change({ value, size = 14 }: { value: number | null | undefined; size?: number }) {
   const v = value ?? null
   const color = v === null ? C.muted : v >= 0 ? C.up : C.down
-  return <T size={size} bold color={color}>{fmtPct(v)}</T>
+  return (
+    <T size={size} bold color={color}>
+      {fmtPct(v)}
+    </T>
+  )
 }
 
 export function Btn({
@@ -155,7 +169,13 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
 }
 
 export function Avatar({ uri, label, size = 40 }: { uri?: string | null; label?: string; size?: number }) {
-  if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 4, backgroundColor: C.cardHi }} />
+  if (uri)
+    return (
+      <Image
+        source={{ uri }}
+        style={{ width: size, height: size, borderRadius: size / 4, backgroundColor: C.cardHi }}
+      />
+    )
   return (
     <View
       style={{
@@ -175,8 +195,16 @@ export function Avatar({ uri, label, size = 40 }: { uri?: string | null; label?:
 export function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <View style={{ flex: 1, minWidth: '45%', gap: 2 }}>
-      <T muted size={12}>{label}</T>
-      {typeof value === 'string' ? <T bold size={15}>{value}</T> : value}
+      <T muted size={12}>
+        {label}
+      </T>
+      {typeof value === 'string' ? (
+        <T bold size={15}>
+          {value}
+        </T>
+      ) : (
+        value
+      )}
     </View>
   )
 }
@@ -209,7 +237,8 @@ export function CoinGeckoAttribution() {
   return (
     <Pressable onPress={() => Linking.openURL(COINGECKO_URL)} style={{ alignItems: 'center', paddingVertical: 6 }}>
       <Text style={{ color: C.muted, fontSize: 12 }}>
-        Data provided by <Text style={{ color: C.mint, fontWeight: '700', textDecorationLine: 'underline' }}>CoinGecko</Text>
+        Data provided by{' '}
+        <Text style={{ color: C.mint, fontWeight: '700', textDecorationLine: 'underline' }}>CoinGecko</Text>
       </Text>
     </Pressable>
   )
@@ -226,8 +255,12 @@ export function Loading() {
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
     <Card style={{ borderColor: C.down }}>
-      <T color={C.down} bold>Couldn&apos;t load</T>
-      <T muted size={13}>{error instanceof Error ? error.message : String(error)}</T>
+      <T color={C.down} bold>
+        Couldn&apos;t load
+      </T>
+      <T muted size={13}>
+        {error instanceof Error ? error.message : String(error)}
+      </T>
       {onRetry ? <Btn title="Retry" variant="ghost" onPress={onRetry} /> : null}
     </Card>
   )

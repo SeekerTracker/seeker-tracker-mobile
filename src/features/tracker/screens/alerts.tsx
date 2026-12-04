@@ -34,24 +34,43 @@ export function AlertsSection() {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
             <T bold>New Seeker dApp launches</T>
-            <T muted size={12}>Notify when a new app lands on the dApp Store</T>
+            <T muted size={12}>
+              Notify when a new app lands on the dApp Store
+            </T>
           </View>
-          <Switch value={settings.newLaunches} onValueChange={(v) => update({ ...settings, newLaunches: v })} thumbColor={C.mint} />
+          <Switch
+            value={settings.newLaunches}
+            onValueChange={(v) => update({ ...settings, newLaunches: v })}
+            thumbColor={C.mint}
+          />
         </Row>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
             <T bold>SKR price moves</T>
-            <T muted size={12}>Notify when SKR moves ±{settings.skrMovePct}% (CoinGecko)</T>
+            <T muted size={12}>
+              Notify when SKR moves ±{settings.skrMovePct}% (CoinGecko)
+            </T>
           </View>
-          <Switch value={settings.skrMove} onValueChange={(v) => update({ ...settings, skrMove: v })} thumbColor={C.mint} />
+          <Switch
+            value={settings.skrMove}
+            onValueChange={(v) => update({ ...settings, skrMove: v })}
+            thumbColor={C.mint}
+          />
         </Row>
         <Row gap={8}>
           {[3, 5, 10, 20].map((p) => (
-            <Chip key={p} label={`±${p}%`} active={settings.skrMovePct === p} onPress={() => update({ ...settings, skrMovePct: p })} />
+            <Chip
+              key={p}
+              label={`±${p}%`}
+              active={settings.skrMovePct === p}
+              onPress={() => update({ ...settings, skrMovePct: p })}
+            />
           ))}
         </Row>
       </Card>
-      <T muted size={12}>Token price & liquidity alerts — add them from any token page.</T>
+      <T muted size={12}>
+        Token price & liquidity alerts — add them from any token page.
+      </T>
       {alerts.length === 0 ? <T muted>No token alerts yet.</T> : null}
       {alerts.map((a) => (
         <Card key={a.id} style={{ padding: 12 }}>
@@ -61,7 +80,9 @@ export function AlertsSection() {
                 <T bold>
                   {a.symbol} {a.metric} {a.direction} {fmtUsd(a.value, { compact: a.metric === 'liquidity' })}
                 </T>
-                <T muted size={12}>{a.active ? 'Active' : 'Triggered'} · {timeAgo(a.createdAt)}</T>
+                <T muted size={12}>
+                  {a.active ? 'Active' : 'Triggered'} · {timeAgo(a.createdAt)}
+                </T>
               </Pressable>
             </Link>
             <Btn
@@ -89,8 +110,9 @@ export function AlertsSection() {
         }}
       />
       <T muted size={11}>
-        {result ? `${result} · ` : ''}Background checks run about every 15 min{getLastCheck() ? ` · last ${timeAgo(getLastCheck())}` : ''}.
-        Add the “SKR Pulse” home-screen widget from your launcher.
+        {result ? `${result} · ` : ''}Background checks run about every 15 min
+        {getLastCheck() ? ` · last ${timeAgo(getLastCheck())}` : ''}. Add the “SKR Pulse” home-screen widget from your
+        launcher.
       </T>
       <CoinGeckoAttribution />
     </View>

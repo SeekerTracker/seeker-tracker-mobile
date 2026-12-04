@@ -31,7 +31,10 @@ export function SkrWidget({ snap }: { snap: WidgetSnapshot | null }) {
           style={{ fontSize: 12, color: up ? '#00FF88' : '#FF5C7A', fontWeight: '700' }}
         />
       </FlexWidget>
-      <TextWidget text={`SKR ${price(snap?.skrPrice ?? null)}`} style={{ fontSize: 24, color: '#ECFFF8', fontWeight: '700' }} />
+      <TextWidget
+        text={`SKR ${price(snap?.skrPrice ?? null)}`}
+        style={{ fontSize: 24, color: '#ECFFF8', fontWeight: '700' }}
+      />
       <TextWidget
         text={snap?.launches?.length ? `New: ${snap.launches.join(' · ')}` : 'Open the app to load launches'}
         maxLines={2}

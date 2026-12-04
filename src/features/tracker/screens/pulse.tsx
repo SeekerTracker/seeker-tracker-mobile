@@ -28,12 +28,18 @@ export function PulseScreen() {
         <Row>
           <Image source={require('../../../../assets/images/logo.png')} style={{ width: 34, height: 34 }} />
           <View style={{ flex: 1 }}>
-            <T muted size={12}>Seeker · SKR</T>
-            <T bold size={28}>{fmtUsd(t?.priceUsd)}</T>
+            <T muted size={12}>
+              Seeker · SKR
+            </T>
+            <T bold size={28}>
+              {fmtUsd(t?.priceUsd)}
+            </T>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Change value={m?.change24h} size={16} />
-            <T muted size={11}>24h</T>
+            <T muted size={11}>
+              24h
+            </T>
           </View>
         </Row>
         {skr.isLoading ? <Loading /> : null}
@@ -61,23 +67,35 @@ export function PulseScreen() {
         <CoinGeckoAttribution />
       </Card>
 
-      <H right={<T muted size={12} style={{ color: C.mint }} >{launches.data ? `${launches.data.total} apps tracked` : ''}</T>}>
+      <H
+        right={
+          <T muted size={12} style={{ color: C.mint }}>
+            {launches.data ? `${launches.data.total} apps tracked` : ''}
+          </T>
+        }
+      >
         Fresh on the dApp Store
       </H>
       {launches.isLoading ? <Loading /> : null}
       {launches.error ? <ErrorNote error={launches.error} onRetry={() => launches.refetch()} /> : null}
-      {launches.data?.apps.slice(0, 5).map((a) => <LaunchCard key={a.package} app={a} />)}
+      {launches.data?.apps.slice(0, 5).map((a) => (
+        <LaunchCard key={a.package} app={a} />
+      ))}
       {launches.data ? (
         <Btn title="All new dApps" variant="ghost" onPress={() => router.push('/launches' as never)} />
       ) : null}
       {launches.data?.lastSyncAt ? (
-        <T muted size={11} style={{ textAlign: 'center' }}>Catalog synced {timeAgo(launches.data.lastSyncAt)} · seekertracker.com</T>
+        <T muted size={11} style={{ textAlign: 'center' }}>
+          Catalog synced {timeAgo(launches.data.lastSyncAt)} · seekertracker.com
+        </T>
       ) : null}
 
       {pairs.length ? (
         <>
           <H>Trading against SKR</H>
-          {pairs.map((p) => <PoolRow key={p.address} pool={p} />)}
+          {pairs.map((p) => (
+            <PoolRow key={p.address} pool={p} />
+          ))}
           <CoinGeckoAttribution />
         </>
       ) : null}

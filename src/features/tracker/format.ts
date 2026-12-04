@@ -38,3 +38,7 @@ export function timeAgo(iso: string | null | undefined) {
 export function short(addr: string, n = 4) {
   return addr.length > n * 2 + 3 ? `${addr.slice(0, n)}…${addr.slice(-n)}` : addr
 }
+
+export function daysSince(iso: string | null | undefined) {
+  return iso ? (Date.now() - Date.parse(iso)) / 86400000 : null
+}
