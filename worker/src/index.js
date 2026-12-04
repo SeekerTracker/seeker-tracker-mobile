@@ -11,6 +11,8 @@
 import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token'
 import {
   ATTRIBUTION,
+  multiTokensPath,
+  normalizeMultiTokens,
   SKR_MINT,
   SOL_MINT,
   buildTokenPayload,
@@ -22,6 +24,7 @@ import {
   searchPath,
 } from '../../src/shared/coingecko.js'
 import { address as toAddress, createSolanaRpc, getAddressEncoder } from '@solana/kit'
+import { createSeeker } from './seeker.js'
 
 const APP_DOMAIN = 'seekertracker.com'
 const JUPITER = 'https://lite-api.jup.ag/swap/v1'
@@ -30,7 +33,7 @@ const DEFAULT_RPC = 'https://solana-rpc.publicnode.com'
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET,POST,OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'content-type, authorization',
 }
 
 const RPC_METHODS = new Set([
@@ -155,6 +158,21 @@ async function searchPools(env, ctx, q) {
       const res = await coingecko(env, searchPath(query))
       return { query, pools: normalizePools(res).slice(0, 10) }
     },
+    { kv: false },
+  )
+}
+
+async function getPrices(env, ctx, mintsParam) {
+  const mints = [...new Set(String(mintsParam || '').split(',').map((m) => m.trim()).filter(Boolean))].slice(0, 30)
+  if (!mints.length) throw new HttpError(400, 'mints is required (comma-separated, max 30)')
+  mints.forEach(assertAddress)
+  const key = `prices:${mints.slice().sort().join(',')}`
+  return cached(
+    env,
+    ctx,
+    key,
+    120,
+    async () => ({ tokens: normalizeMultiTokens(await coingecko(env, multiTokensPath(mints))), updatedAt: new Date().toISOString() }),
     { kv: false },
   )
 }
@@ -354,6 +372,7 @@ async function verifySignIn(env, ctx, request) {
     verified,
     errors,
     address: addr,
+    session: verified ? await seeker.issueSession(env, addr).catch(() => null) : null,
     seekerGenesisToken: wallet?.seekerGenesisToken ?? null,
     sgtMints: wallet?.sgtMints ?? [],
     skr: wallet?.skr ?? null,
@@ -398,6 +417,10 @@ async function swapTransaction(request) {
   return { swapTransaction: data.swapTransaction, lastValidBlockHeight: data.lastValidBlockHeight }
 }
 
+/* ------------------------------------------------------------------ seeker */
+
+const seeker = createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress })
+
 /* ----------------------------------------------------------------- router */
 
 async function route(request, env, ctx) {
@@ -417,7 +440,10 @@ async function route(request, env, ctx) {
         'GET /v1/home', 'GET /v1/skr', 'GET /v1/token/:mint', 'GET /v1/ohlcv/:pool?timeframe=hour',
         'GET /v1/pools/trending', 'GET /v1/pools/new', 'GET /v1/search?q=', 'GET /v1/launches?limit=&q=&category=',
         'GET /v1/launches/:package', 'GET /v1/widget', 'GET /v1/wallet/:address', 'POST /v1/auth/verify',
-        'GET /v1/swap/quote', 'POST /v1/swap/tx', 'POST /v1/rpc',
+        'GET /v1/swap/quote', 'POST /v1/swap/tx', 'POST /v1/rpc', 'GET /v1/prices?mints=',
+        'GET /v1/balances/:address', 'GET /v1/id/:name', 'GET /v1/ids?query=&page=&pageSize=&sortBy=',
+        'GET /v1/ids/by-owner/:address', 'GET /v1/stake', 'GET /v1/stake/:address', 'GET /v1/network',
+        'GET /v1/messages/quota', 'POST /v1/messages/claim', 'GET /v1/messages/inbox/:address',
       ],
     })
   }
@@ -481,6 +507,7 @@ async function route(request, env, ctx) {
     }
     if ((match = m(/^\/v1\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) return json(await getWallet(env, ctx, match[1]))
     if (path === '/v1/swap/quote') return json(await swapQuote(url))
+    if (path === '/v1/prices') return json(withAttribution(await getPrices(env, ctx, url.searchParams.get('mints'))))
   }
 
   if (request.method === 'POST') {
@@ -488,6 +515,9 @@ async function route(request, env, ctx) {
     if (path === '/v1/auth/verify') return json(await verifySignIn(env, ctx, request))
     if (path === '/v1/swap/tx') return json(await swapTransaction(request))
   }
+
+  const seekerResult = await seeker.route(request, env, ctx, path, url)
+  if (seekerResult !== undefined) return json(seekerResult)
 
   throw new HttpError(404, 'Not found')
 }
