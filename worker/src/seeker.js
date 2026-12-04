@@ -493,29 +493,48 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
       env,
       ctx,
       `inbox:${addr}`,
-      30,
+      60,
       async () => {
         const sigs = await rpcCall(env, 'getSignaturesForAddress', [addr, { limit: 300, commitment: 'confirmed' }])
-        const tagged = sigs
-          .filter((s) => !s.err && typeof s.memo === 'string' && s.memo.includes(MEMO_TAG))
-          .slice(0, 25)
-        const txs = await Promise.all(
-          tagged.map((s) =>
-            rpcCall(env, 'getTransaction', [
-              s.signature,
-              { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
-            ]).catch(() => null),
-          ),
-        )
+        // Some RPCs return memo:null here even for memo txs, so trust s.memo only when it is present:
+        // tagged memos are always fetched, unknown (null) ones are fetched from the most recent 40 and parsed.
+        const ok = sigs.filter((s) => !s.err)
+        const candidates = ok
+          .filter((s, i) => (typeof s.memo === 'string' ? s.memo.includes(MEMO_TAG) : i < 40))
+          .slice(0, 60)
+        const txs = []
+        for (let i = 0; i < candidates.length; i += 10) {
+          const chunk = await Promise.all(
+            candidates.slice(i, i + 10).map((s) =>
+              rpcCall(env, 'getTransaction', [
+                s.signature,
+                { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
+              ]).catch(() => null),
+            ),
+          )
+          txs.push(...chunk)
+        }
+        const memoOf = (tx) =>
+          (tx?.transaction?.message?.instructions || []).find(
+            (ix) => ix.program === 'spl-memo' && typeof ix.parsed === 'string' && ix.parsed.includes(MEMO_TAG),
+          )
+        const tagged = []
+        const taggedTxs = []
+        candidates.forEach((s, i) => {
+          if (memoOf(txs[i]) || (typeof s.memo === 'string' && s.memo.includes(MEMO_TAG))) {
+            tagged.push(s)
+            taggedTxs.push(txs[i])
+          }
+        })
         const messages = []
-        tagged.forEach((s, i) => {
-          const tx = txs[i]
+        tagged.slice(0, 25).forEach((s, i) => {
+          const tx = taggedTxs[i]
           const keys = tx?.transaction?.message?.accountKeys || []
           const from = keys.find((k) => k.signer)?.pubkey || keys[0]?.pubkey || null
           const ixs = tx?.transaction?.message?.instructions || []
-          const memoIx = ixs.find((ix) => ix.program === 'spl-memo')
+          const memoIx = memoOf(tx) || ixs.find((ix) => ix.program === 'spl-memo')
           const transfer = ixs.find((ix) => ix.program === 'system' && ix.parsed?.type === 'transfer')
-          const text = typeof memoIx?.parsed === 'string' ? memoIx.parsed : s.memo.replace(/^\[\d+\]\s*/, '')
+          const text = typeof memoIx?.parsed === 'string' ? memoIx.parsed : String(s.memo || '').replace(/^\[\d+\]\s*/, '')
           messages.push({
             signature: s.signature,
             from,
@@ -525,7 +544,7 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
             blockTime: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : null,
           })
         })
-        return { address: addr, messages, scanned: sigs.length, updatedAt: new Date().toISOString() }
+        return { address: addr, messages, scanned: sigs.length, parsed: candidates.length, updatedAt: new Date().toISOString() }
       },
       { kv: false },
     )
