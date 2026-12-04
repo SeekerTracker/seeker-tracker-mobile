@@ -98,7 +98,7 @@ All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpo
   - **Without a key** the Worker uses only the GeckoTerminal public API. CoinGecko documents that keyless pool as
     roughly 5 calls/min per shared IP and not suited to scheduled polling, and Cloudflare Workers share egress IPs, so
     some upstream calls get HTTP 429 whatever headers are sent (tested). The Worker therefore retries 429s, caches for
-    longer, rotates its `*/5` cron through two steps per tick (SKR, charts, trending, new pools, a demo search; the dApp
+    longer, rotates its `*/5` cron through three steps per tick (SKR, its sparkline, charts, trending, new pools, a demo search; the dApp
     catalog every tick), so each item is refreshed roughly every 15-20 minutes when upstream allows. Items that have never been cached,
     or arbitrary searches and portfolio price lookups, can answer 429 `fallback: "direct-public"` until upstream
     cooperates. `/v1/health` shows `upstream`, cache ages and the last cron result.
