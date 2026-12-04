@@ -60,7 +60,11 @@ export function MarketsScreen() {
       {(dq.length >= 2 ? search.isLoading : active.isLoading) ? <Loading /> : null}
       {active.error && dq.length < 2 ? <ErrorNote error={active.error} onRetry={() => active.refetch()} /> : null}
       {pools?.map((p: any) => (
-        <PoolRow key={p.address} pool={p} focus={tab === 'skr' && dq.length < 2 && p.baseToken.symbol === 'SKR' ? 'base' : 'base'} />
+        <PoolRow
+          key={p.address}
+          pool={p}
+          focus={tab === 'skr' && dq.length < 2 && p.baseToken.symbol === 'SKR' ? 'base' : 'base'}
+        />
       ))}
       <CoinGeckoAttribution />
     </Screen>

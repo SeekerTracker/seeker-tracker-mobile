@@ -51,9 +51,16 @@ function AppTabs() {
     >
       <Tabs.Screen name="(pulse)" options={{ title: 'Pulse', tabBarIcon: icon('pulse', 'pulse-outline') }} />
       <Tabs.Screen name="launches" options={{ title: 'New dApps', tabBarIcon: icon('rocket', 'rocket-outline') }} />
-      <Tabs.Screen name="markets" options={{ title: 'Markets', tabBarIcon: icon('stats-chart', 'stats-chart-outline') }} />
+      <Tabs.Screen
+        name="markets"
+        options={{ title: 'Markets', tabBarIcon: icon('stats-chart', 'stats-chart-outline') }}
+      />
+      <Tabs.Screen name="seekers" options={{ title: 'Seekers', tabBarIcon: icon('people', 'people-outline') }} />
       <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('wallet', 'wallet-outline') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Alerts', tabBarIcon: icon('notifications', 'notifications-outline') }} />
+      <Tabs.Screen
+        name="settings"
+        options={{ title: 'Alerts', tabBarIcon: icon('notifications', 'notifications-outline') }}
+      />
       <Tabs.Screen name="tools" options={{ href: null, title: 'Tools' }} />
     </Tabs>
   )

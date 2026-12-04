@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { SKR_MINT } from '@/shared/coingecko'
+import { SKR_MINT, SOL_MINT as SOL_MINT_ADDR } from '@/shared/coingecko'
 
 import { api } from './api'
 
@@ -56,5 +56,75 @@ export function useWalletSummary(address: string | undefined) {
     queryFn: () => api.wallet(address!),
     enabled: !!address,
     staleTime: 30_000,
+  })
+}
+
+export function useNetwork() {
+  return useQuery({ queryKey: ['network'], queryFn: () => api.network(), staleTime: 5 * 60_000 })
+}
+
+export function useStakeOverview() {
+  return useQuery({ queryKey: ['stake'], queryFn: () => api.stake(), staleTime: 5 * 60_000 })
+}
+
+export function useUserStake(address: string | null | undefined) {
+  return useQuery({
+    queryKey: ['stake', address],
+    queryFn: () => api.userStake(address!),
+    enabled: !!address,
+    staleTime: 60_000,
+  })
+}
+
+export function useSeekerId(name: string | undefined) {
+  return useQuery({ queryKey: ['seeker-id', name], queryFn: () => api.seekerId(name!), enabled: !!name })
+}
+
+export function useSeekerIds(params: { query?: string; page?: number; sortBy?: string }) {
+  return useQuery({ queryKey: ['seeker-ids', params], queryFn: () => api.seekerIds(params), staleTime: 2 * 60_000 })
+}
+
+export function useIdsByOwner(address: string | null | undefined) {
+  return useQuery({
+    queryKey: ['ids-by-owner', address],
+    queryFn: () => api.idsByOwner(address!),
+    enabled: !!address,
+    staleTime: 10 * 60_000,
+  })
+}
+
+export function useInbox(address: string | null | undefined) {
+  return useQuery({
+    queryKey: ['inbox', address],
+    queryFn: () => api.inbox(address!),
+    enabled: !!address,
+    refetchInterval: 60_000,
+  })
+}
+
+export function usePortfolio(address: string | null | undefined) {
+  return useQuery({
+    queryKey: ['portfolio', address],
+    enabled: !!address,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const b = await api.balances(address!)
+      const mints = [SOL_MINT_ADDR, ...b.tokens.map((t) => t.mint)]
+      const prices = await api.prices(mints.slice(0, 60)).catch(() => ({}) as Record<string, never>)
+      const rows = [{ mint: SOL_MINT_ADDR, amount: b.sol, decimals: 9 }, ...b.tokens].map((t) => {
+        const p = (prices as Record<string, import('./types').PricedToken>)[t.mint]
+        return {
+          ...t,
+          symbol: p?.symbol ?? (t.mint === SOL_MINT_ADDR ? 'SOL' : null),
+          name: p?.name ?? null,
+          image: p?.image ?? null,
+          priceUsd: p?.priceUsd ?? null,
+          valueUsd: p?.priceUsd != null ? p.priceUsd * t.amount : null,
+        }
+      })
+      rows.sort((a, b2) => (b2.valueUsd ?? -1) - (a.valueUsd ?? -1))
+      const totalUsd = rows.reduce((s, r) => s + (r.valueUsd ?? 0), 0)
+      return { rows, totalUsd, priced: rows.filter((r) => r.priceUsd != null).length }
+    },
   })
 }

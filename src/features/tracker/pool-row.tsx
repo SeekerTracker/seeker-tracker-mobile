@@ -14,9 +14,12 @@ export function PoolRow({ pool, focus = 'base' }: { pool: Pool; focus?: 'base' |
       <Row>
         <Avatar uri={tok.image} label={tok.symbol} size={38} />
         <View style={{ flex: 1 }}>
-          <T bold numberOfLines={1}>{pool.name}</T>
+          <T bold numberOfLines={1}>
+            {pool.name}
+          </T>
           <T muted size={12} numberOfLines={1}>
-            {pool.dex ?? 'dex'} · Liq {fmtUsd(pool.liquidityUsd, { compact: true })} · Vol {fmtUsd(pool.volume24hUsd, { compact: true })}
+            {pool.dex ?? 'dex'} · Liq {fmtUsd(pool.liquidityUsd, { compact: true })} · Vol{' '}
+            {fmtUsd(pool.volume24hUsd, { compact: true })}
           </T>
         </View>
         <View style={{ alignItems: 'flex-end' }}>

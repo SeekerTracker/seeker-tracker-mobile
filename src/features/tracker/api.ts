@@ -1,5 +1,7 @@
 import {
   buildTokenPayload,
+  multiTokensPath,
+  normalizeMultiTokens,
   normalizeOhlcv,
   normalizePools,
   ohlcvPath,
@@ -9,7 +11,25 @@ import {
 } from '@/shared/coingecko'
 
 import { API_URL } from './config'
-import type { Candle, LaunchApp, LaunchesPayload, Pool, TokenPayload, VerifyPayload, WalletPayload } from './types'
+import type {
+  Balances,
+  Candle,
+  InboxMessage,
+  LaunchApp,
+  LaunchesPayload,
+  MessageClaim,
+  MessageQuota,
+  NetworkStats,
+  Pool,
+  PricedToken,
+  SeekerDirectory,
+  SeekerIdProfile,
+  StakeOverview,
+  TokenPayload,
+  UserStake,
+  VerifyPayload,
+  WalletPayload,
+} from './types'
 
 export class ApiError extends Error {
   constructor(
@@ -108,6 +128,45 @@ export const api = {
     request<any>(
       `/v1/swap/quote?${new URLSearchParams({ inputMint, outputMint, amount, slippageBps: String(slippageBps) })}`,
     ),
+  /** CoinGecko onchain prices for up to 30 mints per call, keyless fallback on-device. */
+  prices: async (mints: string[]) => {
+    const out: Record<string, PricedToken> = {}
+    for (let i = 0; i < mints.length; i += 30) {
+      const chunk = mints.slice(i, i + 30)
+      const res = await viaCoingecko<{ tokens: Record<string, PricedToken> }>(
+        `/v1/prices?mints=${chunk.join(',')}`,
+        async () => ({ tokens: normalizeMultiTokens(await publicCoingecko(multiTokensPath(chunk))) }),
+      )
+      Object.assign(out, res.tokens)
+    }
+    return out
+  },
+  balances: (address: string) => request<Balances>(`/v1/balances/${address}`),
+  seekerId: (name: string) => request<SeekerIdProfile>(`/v1/id/${encodeURIComponent(name)}`),
+  seekerIds: (p: { query?: string; page?: number; pageSize?: number; sortBy?: string } = {}) => {
+    const qs = new URLSearchParams()
+    if (p.query) qs.set('query', p.query)
+    qs.set('page', String(p.page ?? 1))
+    qs.set('pageSize', String(p.pageSize ?? 30))
+    if (p.sortBy) qs.set('sortBy', p.sortBy)
+    return request<SeekerDirectory>(`/v1/ids?${qs}`)
+  },
+  idsByOwner: (address: string) =>
+    request<{ owner: string; ids: { name: string; rank: number | null; createdAt: string | null }[] }>(
+      `/v1/ids/by-owner/${address}`,
+    ),
+  stake: () => request<StakeOverview>('/v1/stake'),
+  userStake: (address: string) => request<UserStake>(`/v1/stake/${address}`),
+  network: () => request<NetworkStats>('/v1/network'),
+  messageQuota: (session: string) =>
+    request<MessageQuota>('/v1/messages/quota', { headers: { authorization: `Bearer ${session}` } }),
+  claimMessage: (session: string, to: string) =>
+    request<MessageClaim>('/v1/messages/claim', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${session}` },
+      body: JSON.stringify({ to }),
+    }),
+  inbox: (address: string) => request<{ messages: InboxMessage[] }>(`/v1/messages/inbox/${address}`),
   swapTx: (quoteResponse: unknown, userPublicKey: string) =>
     request<{ swapTransaction: string; lastValidBlockHeight: number }>('/v1/swap/tx', {
       method: 'POST',

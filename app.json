@@ -7,7 +7,9 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "package": "com.seekertracker.mobile",
       "predictiveBackGestureEnabled": false,
       "versionCode": 2,
@@ -74,7 +76,8 @@
           ]
         }
       ],
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "expo-sharing"
     ],
     "scheme": "seekertracker",
     "slug": "seeker-tracker-mobile",

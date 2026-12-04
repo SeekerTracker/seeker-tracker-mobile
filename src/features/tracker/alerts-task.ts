@@ -88,9 +88,13 @@ export async function runAlertCheck({ silentFirstRun = true } = {}) {
       else {
         const move = ((skrPrice - base) / base) * 100
         if (settings.skrMove && Math.abs(move) >= settings.skrMovePct) {
-          await notify(`SKR ${move > 0 ? 'up' : 'down'} ${fmtPct(move)}`, `SKR is now ${fmtUsd(skrPrice)} (CoinGecko)`, {
-            url: '/',
-          })
+          await notify(
+            `SKR ${move > 0 ? 'up' : 'down'} ${fmtPct(move)}`,
+            `SKR is now ${fmtUsd(skrPrice)} (CoinGecko)`,
+            {
+              url: '/',
+            },
+          )
           setSkrBaseline(skrPrice)
         }
       }

@@ -1,6 +1,6 @@
 import { Button, type ButtonRootProps } from 'heroui-native/button'
 import { useToast } from 'heroui-native/toast'
-import type { PropsWithChildren } from 'react'
+import type { PropsWithChildren, ReactNode } from 'react'
 
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -42,7 +42,13 @@ export function WalletUiConnectButton({
   children = 'Connect Wallet',
   connect,
   size,
-}: PropsWithChildren<{ connect: () => Promise<unknown>; size?: ButtonRootProps['size'] }>) {
+  render,
+}: PropsWithChildren<{
+  connect: () => Promise<unknown>
+  size?: ButtonRootProps['size']
+  /** Optional custom control (e.g. the native Seeker Connect button); receives the press handler. */
+  render?: (onPress: () => void) => ReactNode
+}>) {
   const { toast } = useToast()
 
   async function handleConnect() {
@@ -69,6 +75,8 @@ export function WalletUiConnectButton({
       })
     }
   }
+
+  if (render) return <>{render(() => void handleConnect())}</>
 
   return (
     <Button size={size} onPress={() => void handleConnect()}>

@@ -58,3 +58,19 @@ export interface WidgetSnapshot {
 }
 export const getWidgetSnapshot = () => read<WidgetSnapshot | null>('widget', null)
 export const setWidgetSnapshot = (s: WidgetSnapshot) => write('widget', s)
+
+// Sign-In-With-Solana session issued by the Worker after it verifies the signature (24h).
+export interface WorkerSession {
+  address: string
+  token: string
+  sgt: boolean | null
+  issuedAt: string
+}
+export const getSession = (address: string | null | undefined) => {
+  if (!address) return null
+  const s = read<WorkerSession | null>('session', null)
+  if (!s || s.address !== address) return null
+  if (Date.now() - Date.parse(s.issuedAt) > 23 * 3600 * 1000) return null
+  return s
+}
+export const setSession = (s: WorkerSession | null) => (s ? write('session', s) : storage.remove('session'))

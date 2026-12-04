@@ -109,4 +109,110 @@ export interface VerifyPayload {
   seekerGenesisToken: boolean | null
   sgtMints: string[]
   skr: number | null
+  session?: string | null
+}
+
+export interface SeekerIdRow {
+  name: string
+  owner: string
+  rank: number | null
+  createdAt: string | null
+}
+
+export interface SeekerDirectory {
+  page: number
+  pageSize: number
+  total: number | null
+  totalPages: number | null
+  totalIds: number | null
+  ids: SeekerIdRow[]
+}
+
+export interface UserStake {
+  address: string
+  staked: number
+  deposited: number
+  rewards: number
+  unstaking: number
+  positions: { account: string; guardianPool: string; staked: number; unstaking: number; unstakeAt: number | null }[]
+}
+
+export interface SeekerIdProfile {
+  name: string
+  owner: string
+  rank: number | null
+  createdAt: string | null
+  wallet: WalletPayload | null
+  stake: UserStake | null
+}
+
+export interface StakeOverview {
+  totalStaked: number
+  stakers: number | null
+  sharePrice: number
+  minStake: number
+  cooldownHours: number
+  apy: number | null
+  apyMethod: string
+  guardians: { pool: string; guardian: string; staked: number; commissionPct: number; active: boolean }[]
+  updatedAt: string
+}
+
+export interface NetworkStats {
+  dailyActive: number | null
+  weeklyActive: number | null
+  monthlyActive: number | null
+  activeAsOf: string | null
+  activeHistory: { date: string; das: number; was: number; mas: number }[]
+  activeDefinition: string
+  totalIds: number | null
+  newIdsToday: number | null
+  newIdsThisWeek: number | null
+  newIdsHistory: { label: string; count: number }[]
+  source: string
+}
+
+export interface Balances {
+  address: string
+  sol: number
+  tokens: { mint: string; amount: number; decimals: number }[]
+}
+
+export interface PricedToken {
+  address: string
+  name: string
+  symbol: string
+  decimals: number | null
+  image: string | null
+  priceUsd: number | null
+  coingeckoId: string | null
+}
+
+export interface MessageQuota {
+  day: string
+  resetsAt: string
+  seekerGenesisTokens: { mint: string; used: number; left: number }[]
+  freePerSgtPerDay: number
+  freeLeft: number
+  tracker: { mint: string; balance: number; required: number; eligible: boolean }
+  canSend: boolean
+  rule: string
+}
+
+export interface MessageClaim {
+  allowed: boolean
+  via: 'free' | 'tracker'
+  freeLeft: number
+  recipient: string
+  recipientName: string | null
+  memoTag: string
+}
+
+export interface InboxMessage {
+  signature: string
+  from: string | null
+  to: string | null
+  direction: 'sent' | 'received'
+  text: string
+  blockTime: string | null
 }

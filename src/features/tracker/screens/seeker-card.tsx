@@ -1,21 +1,19 @@
-import { getBase64Decoder } from '@solana/kit'
-import type { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { createSignInSession } from '@/features/wallet/util/create-sign-in-session'
-import { executeWalletSignIn } from '@/features/wallet/util/execute-wallet-sign-in'
+import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
 
-import { api } from '../api'
+import { signInAndVerify } from '../messages'
 import { fmtNum, fmtUsd } from '../format'
 import { useSkr, useWalletSummary } from '../hooks'
 import { C } from '../theme'
 import type { VerifyPayload } from '../types'
 import { Btn, Card, CoinGeckoAttribution, ErrorNote, Row, Stat, T } from '../ui'
 
-export function SeekerCard({ wallet }: { wallet: ReturnType<typeof useMobileWallet> }) {
+export function SeekerCard() {
+  const wallet = useAppWallet()
   const account = wallet.account!
   const router = useRouter()
   const { cluster } = useAppCluster()
@@ -31,19 +29,12 @@ export function SeekerCard({ wallet }: { wallet: ReturnType<typeof useMobileWall
     setVerifying(true)
     setError(null)
     try {
-      const result = await executeWalletSignIn({
-        account,
-        cluster: cluster.id,
-        session: createSignInSession(),
-        signIn: wallet.signIn,
-        statement: 'Sign in to Seeker Tracker to verify your Seeker Genesis Token.',
-      })
-      const b64 = getBase64Decoder()
       setVerify(
-        await api.verify({
+        await signInAndVerify({
           address: account.address.toString(),
-          signedMessage: b64.decode(result.signedMessage),
-          signature: b64.decode(result.signature),
+          cluster: cluster.id,
+          statement: 'Sign in to Seeker Tracker to verify your Seeker Genesis Token.',
+          signIn: wallet.signIn,
         }),
       )
     } catch (e) {
@@ -56,7 +47,9 @@ export function SeekerCard({ wallet }: { wallet: ReturnType<typeof useMobileWall
   return (
     <Card style={{ backgroundColor: C.cardHi }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T bold size={17}>Seeker profile</T>
+        <T bold size={17}>
+          Seeker profile
+        </T>
         <T bold color={sgt ? C.mint : sgt === false ? C.muted : C.faint}>
           {sgt ? '✓ Seeker Genesis Token' : sgt === false ? 'No Genesis Token' : 'Checking…'}
         </T>
@@ -70,8 +63,8 @@ export function SeekerCard({ wallet }: { wallet: ReturnType<typeof useMobileWall
       {summary.error ? <ErrorNote error={summary.error} onRetry={() => summary.refetch()} /> : null}
       {sgt ? (
         <T size={12} color={C.teal}>
-          Genesis Token holder perks: priority launch alerts and Seeker-only rewards as they go live. Your SGT mint is
-          checked server-side after Sign In With Solana.
+          Genesis Token holders get 3 free onchain messages a day per token. Your Genesis Token is checked server-side
+          after Sign In With Solana.
         </T>
       ) : null}
       {verify ? (
@@ -83,8 +76,18 @@ export function SeekerCard({ wallet }: { wallet: ReturnType<typeof useMobileWall
       ) : null}
       {error ? <ErrorNote error={error} /> : null}
       <View style={{ gap: 8 }}>
-        <Btn title="Sign in with Solana & verify Seeker" icon="shield-checkmark-outline" loading={verifying} onPress={() => void signIn()} />
-        <Btn title="Buy SKR" icon="swap-horizontal" variant="ghost" onPress={() => router.push('/markets/swap' as never)} />
+        <Btn
+          title="Sign in with Solana & verify Seeker"
+          icon="shield-checkmark-outline"
+          loading={verifying}
+          onPress={() => void signIn()}
+        />
+        <Btn
+          title="Buy SKR"
+          icon="swap-horizontal"
+          variant="ghost"
+          onPress={() => router.push('/markets/swap' as never)}
+        />
       </View>
       <CoinGeckoAttribution />
     </Card>

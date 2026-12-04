@@ -13,12 +13,26 @@ export function LaunchCard({ app }: { app: LaunchApp }) {
       <Row>
         <Avatar uri={app.icon} label={app.name} size={46} />
         <View style={{ flex: 1, gap: 2 }}>
-          <T bold numberOfLines={1}>{app.name}</T>
-          <T muted size={12} numberOfLines={1}>{app.subtitle || app.publisher || app.package}</T>
+          <T bold numberOfLines={1}>
+            {app.name}
+          </T>
+          <T muted size={12} numberOfLines={1}>
+            {app.subtitle || app.publisher || app.package}
+          </T>
           <Row gap={6}>
-            {app.category ? <T size={11} color={C.teal}>{app.category}</T> : null}
-            <T size={11} color={C.faint}>· {timeAgo(app.firstSeenAt)}</T>
-            {app.rating ? <T size={11} color={C.warn}>· ★ {app.rating.toFixed(1)}</T> : null}
+            {app.category ? (
+              <T size={11} color={C.teal}>
+                {app.category}
+              </T>
+            ) : null}
+            <T size={11} color={C.faint}>
+              · {timeAgo(app.firstSeenAt)}
+            </T>
+            {app.rating ? (
+              <T size={11} color={C.warn}>
+                · ★ {app.rating.toFixed(1)}
+              </T>
+            ) : null}
           </Row>
         </View>
       </Row>
