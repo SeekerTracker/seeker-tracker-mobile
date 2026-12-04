@@ -56,17 +56,41 @@ class HttpError extends Error {
 
 /* ------------------------------------------------------------------ cache */
 
-async function cached(ctx, key, ttlSeconds, producer) {
-  const cache = caches.default
-  const req = new Request(`https://cache.seeker-tracker-mobile.internal/${encodeURIComponent(key)}`)
-  const hit = await cache.match(req)
-  if (hit) return hit.json()
-  const value = await producer()
-  const res = new Response(JSON.stringify(value), {
-    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttlSeconds}` },
-  })
-  ctx.waitUntil(cache.put(req, res))
-  return value
+// Two-level cache: per-isolate memory + Workers KV (binding CACHE). The Cache API is a no-op on
+// *.workers.dev, so KV is what actually persists between requests. KV also keeps the last good
+// value: when an upstream (e.g. keyless CoinGecko) fails, the last good payload is served with
+// `stale: true` instead of an error.
+const mem = new Map()
+const MEM_MAX = 500
+
+async function cached(env, ctx, key, ttlSeconds, producer, { kv = true } = {}) {
+  const now = Date.now()
+  const hit = mem.get(key)
+  if (hit && now - hit.t < ttlSeconds * 1000) return hit.v
+  let stored = null
+  if (kv && env.CACHE) {
+    stored = await env.CACHE.get(key, 'json').catch(() => null)
+    if (stored && now - stored.t < ttlSeconds * 1000) {
+      mem.set(key, stored)
+      return stored.v
+    }
+  }
+  try {
+    const v = await producer()
+    const rec = { t: now, v }
+    if (mem.size > MEM_MAX) mem.clear()
+    mem.set(key, rec)
+    if (kv && env.CACHE) {
+      ctx.waitUntil(env.CACHE.put(key, JSON.stringify(rec), { expirationTtl: 7 * 86400 }).catch(() => {}))
+    }
+    return v
+  } catch (err) {
+    const last = hit || stored
+    if (last && last.v && typeof last.v === 'object' && !Array.isArray(last.v)) {
+      return { ...last.v, stale: true, cachedAt: new Date(last.t).toISOString() }
+    }
+    throw err
+  }
 }
 
 /* -------------------------------------------------------------- coingecko */
@@ -102,18 +126,18 @@ async function coingecko(env, path) {
 }
 
 async function getToken(env, ctx, mint) {
-  return cached(ctx, `token:${mint}:${coingeckoSource(env)}`, 60, () => buildTokenPayload((path) => coingecko(env, path), mint))
+  return cached(env, ctx, `token:${mint}`, 120, () => buildTokenPayload((path) => coingecko(env, path), mint))
 }
 
 async function getOhlcv(env, ctx, pool, timeframe) {
   const tf = ['minute', 'hour', 'day'].includes(timeframe) ? timeframe : 'hour'
-  return cached(ctx, `ohlcv:${pool}:${tf}:${coingeckoSource(env)}`, 120, async () => {
+  return cached(env, ctx, `ohlcv:${pool}:${tf}`, 300, async () => {
     return normalizeOhlcv(await coingecko(env, ohlcvPath(pool, tf)), pool, tf)
   })
 }
 
 async function getPoolList(env, ctx, kind) {
-  return cached(ctx, `pools:${kind}:${coingeckoSource(env)}`, 120, async () => {
+  return cached(env, ctx, `pools:${kind}`, 180, async () => {
     const res = await coingecko(env, poolListPath(kind))
     return { kind, pools: normalizePools(res), updatedAt: new Date().toISOString() }
   })
@@ -122,10 +146,17 @@ async function getPoolList(env, ctx, kind) {
 async function searchPools(env, ctx, q) {
   const query = q.trim().slice(0, 60)
   if (query.length < 2) throw new HttpError(400, 'q must be at least 2 characters')
-  return cached(ctx, `search:${query.toLowerCase()}:${coingeckoSource(env)}`, 300, async () => {
-    const res = await coingecko(env, searchPath(query))
-    return { query, pools: normalizePools(res).slice(0, 10) }
-  })
+  return cached(
+    env,
+    ctx,
+    `search:${query.toLowerCase()}`,
+    300,
+    async () => {
+      const res = await coingecko(env, searchPath(query))
+      return { query, pools: normalizePools(res).slice(0, 10) }
+    },
+    { kv: false },
+  )
 }
 
 /* --------------------------------------------------------------- launches */
@@ -156,7 +187,7 @@ function slimApp(node, category) {
 }
 
 async function getCatalog(env, ctx) {
-  return cached(ctx, 'catalog:v1', 600, async () => {
+  return cached(env, ctx, 'catalog:v1', 600, async () => {
     const res = await fetch(`${env.SEEKER_TRACKER_API}/api/dappstore`, {
       headers: { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0' },
     })
@@ -239,7 +270,12 @@ function assertAddress(value) {
 
 async function getWallet(env, ctx, owner) {
   const addr = assertAddress(owner)
-  return cached(ctx, `wallet:${addr}`, 30, async () => {
+  return cached(
+    env,
+    ctx,
+    `wallet:${addr}`,
+    30,
+    async () => {
     const rpc = createSolanaRpc(rpcUrl(env))
     const [lamports, skrAccounts, sgts, skr] = await Promise.all([
       rpcCall(env, 'getBalance', [addr, { commitment: 'confirmed' }]),
@@ -262,7 +298,9 @@ async function getWallet(env, ctx, owner) {
       sgtMints: sgts === null ? [] : sgts.map((t) => t.mint),
       cluster: 'mainnet',
     }
-  })
+  },
+    { kv: false },
+  )
 }
 
 function b64ToBytes(b64) {
@@ -424,7 +462,18 @@ async function route(request, env, ctx) {
       ])
       return json(
         withAttribution({
-          skr: skr ? { priceUsd: skr.token.priceUsd, change24h: skr.market?.change24h ?? null, liquidityUsd: skr.token.liquidityUsd } : null,
+          skr: skr
+            ? {
+                priceUsd: skr.token.priceUsd,
+                change24h: skr.market?.change24h ?? null,
+                liquidityUsd: skr.token.liquidityUsd,
+                stale: Boolean(skr.stale),
+                asOf: skr.cachedAt || skr.updatedAt || null,
+              }
+            : null,
+          // When the Worker has no fresh or cached CoinGecko price the widget fetches the same public,
+          // keyless CoinGecko onchain (GeckoTerminal) endpoint from the phone.
+          fallback: skr ? null : 'direct-public',
           launches: launches.apps.map((a) => ({ name: a.name, package: a.package, category: a.category, firstSeenAt: a.firstSeenAt })),
           updatedAt: new Date().toISOString(),
         }),

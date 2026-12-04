@@ -12,3 +12,8 @@ SEEKER_TRACKER_API = "https://seekertracker.com"
 # Secrets (set with `wrangler secret put`, never committed):
 #   COINGECKO_API_KEY  optional; without it the Worker uses CoinGecko's keyless public API
 #   SOLANA_RPC_URL     optional; defaults to https://solana-rpc.publicnode.com
+
+# KV: response cache with last-good fallback, and the daily free-message counters.
+[[kv_namespaces]]
+binding = "CACHE"
+id = "d64512dbda124a2c8c478ce91a7e5a90"

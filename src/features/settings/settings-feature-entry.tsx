@@ -6,13 +6,13 @@ import { Pressable, Text, View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
-import packageJson from '../../../package.json'
 import { AlertsSection } from '@/features/tracker/screens/alerts'
 
 export function SettingsFeatureEntry() {
   const { tintColor } = useTheme()
   const appName = Constants.expoConfig?.name ?? 'Seeker Tracker Mobile'
-  const appVersion = packageJson.version
+  const appVersion = Constants.expoConfig?.version ?? '?'
+  const versionCode = Constants.expoConfig?.android?.versionCode
 
   return (
     <ShellUiPage contentClassName="flex-1 justify-between gap-0">
@@ -43,7 +43,7 @@ export function SettingsFeatureEntry() {
           </Pressable>
         </Link>
       </View>
-      <Text className="w-full py-3 text-center text-muted">{`${appName} v${appVersion}`}</Text>
+      <Text className="w-full py-3 text-center text-muted">{`${appName} v${appVersion}${versionCode ? ` (${versionCode})` : ''}`}</Text>
     </ShellUiPage>
   )
 }
