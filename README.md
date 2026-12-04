@@ -2,9 +2,9 @@
 
 **The Seeker dApp Store, Seeker IDs and long-tail Solana tokens, in your pocket.** Seeker Tracker is a native Android
 app (Expo / React Native, package `com.seekertracker.mobile`) for Solana Seeker owners. It uses the data behind
-[seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API**.
+[seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API (GeckoTerminal)**.
 
-**Download the APK:** [latest release (v1.2.0)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
+**Download the APK:** [latest release (v1.2.1)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
 Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a different key.
 
 **Hackathon pack:** [demo script and shot list](docs/hackathon/demo-script.md) ·
@@ -12,18 +12,18 @@ Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a diff
 
 ### On a Solana Seeker (v1.1.x, 5 Dec 2026)
 
-| Seekers | Staking & directory | Seeker ID + card | Seeker Connect |
-| --- | --- | --- | --- |
+| Seekers                                         | Staking & directory                                                     | Seeker ID + card                                    | Seeker Connect                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
 | ![Seekers](docs/screenshots/device/seekers.png) | ![Staking and directory](docs/screenshots/device/staking-directory.png) | ![Seeker ID](docs/screenshots/device/seeker-id.png) | ![Seeker Connect](docs/screenshots/device/seeker-connect.png) |
 
-| Alerts | Alert notifications | Home-screen widget |
-| --- | --- | --- |
+| Alerts                                        | Alert notifications                                        | Home-screen widget                                      |
+| --------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
 | ![Alerts](docs/screenshots/device/alerts.png) | ![Notifications](docs/screenshots/device/notification.png) | ![SKR Pulse widget](docs/screenshots/device/widget.png) |
 
 ### Emulator (v1.0.0, Android 15, Fake Wallet)
 
-| Pulse | Markets (SKR pools) | Wallet | Swap |
-| --- | --- | --- | --- |
+| Pulse                                | Markets (SKR pools)                      | Wallet                                 | Swap                               |
+| ------------------------------------ | ---------------------------------------- | -------------------------------------- | ---------------------------------- |
 | ![Pulse](docs/screenshots/pulse.png) | ![Markets](docs/screenshots/markets.png) | ![Wallet](docs/screenshots/wallet.png) | ![Swap](docs/screenshots/swap.png) |
 
 ## Built during the hackathon (from 1 Dec 2026)
@@ -79,29 +79,35 @@ Also included:
 
 ## How CoinGecko API is used
 
-All token data comes from CoinGecko. Onchain endpoints use network `solana`.
+All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpoints use network `solana`. Without an API key only the GeckoTerminal public API (`api.geckoterminal.com/api/v2`) is used; the `/coins/{id}` endpoint is used only when a key is set.
 
-| Feature | CoinGecko endpoint |
-| --- | --- |
-| SKR / token header | `/onchain/networks/solana/tokens/{mint}` and, when a CoinGecko coin id exists, `/coins/{id}` (7-day sparkline, 24h/7d change) |
-| Token pools | `/onchain/networks/solana/tokens/{mint}/pools` |
-| Price chart | `/onchain/networks/solana/pools/{pool}/ohlcv/{minute\|hour\|day}` |
-| Trending / new pools | `/onchain/networks/solana/trending_pools`, `/new_pools` |
-| Pool search | `/onchain/search/pools?network=solana` |
-| Portfolio pricing | `/onchain/networks/solana/tokens/multi/{mints}` (30 per call) |
-| Widget | the token payload above (Worker), falling back to `/onchain/networks/solana/tokens/{SKR}/pools` from the phone |
+| Feature              | CoinGecko endpoint                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SKR / token header   | `/onchain/networks/solana/tokens/{mint}` and the pool list (24h change). 7-day change and sparkline come from the top pool's 4-hour OHLCV (`/ohlcv/hour?aggregate=4&limit=42`); with a key, `/coins/{id}` is used instead |
+| Token pools          | `/onchain/networks/solana/tokens/{mint}/pools`                                                                                                                                                                            |
+| Price chart          | `/onchain/networks/solana/pools/{pool}/ohlcv/{minute\|hour\|day}`                                                                                                                                                         |
+| Trending / new pools | `/onchain/networks/solana/trending_pools`, `/new_pools`                                                                                                                                                                   |
+| Pool search          | `/onchain/search/pools?network=solana`                                                                                                                                                                                    |
+| Portfolio pricing    | `/onchain/networks/solana/tokens/multi/{mints}` (30 per call)                                                                                                                                                             |
+| Widget               | the token payload above (Worker), falling back to `/onchain/networks/solana/tokens/{SKR}/pools` from the phone                                                                                                            |
 
-- **Normal path:** the app calls the Seeker Tracker Mobile API (a Cloudflare Worker in `worker/`), which holds the
-  CoinGecko key (`COINGECKO_API_KEY`, Analyst/Pro or Demo) and caches responses in Workers KV. If CoinGecko errors, the
-  Worker serves the last good value marked `stale`. A cron (`*/5 * * * *`) refreshes SKR, its top-pool OHLCV, trending
-  and new pools, and the dApp catalog, so fresh installs hit a warm cache. Without a key these refreshes are often rate-limited; `/v1/health` shows cache ages and the last result.
-- **Fresh data first:** if the Worker's last good copy is more than 10 minutes old, the app fetches the same public
-  endpoint from the phone. Alerts never fire on cached prices, and SKR move alerts re-baseline when the data source changes.
-- **Keyless fallback:** without a key, the Worker uses CoinGecko's public API, which often rate-limits shared Cloudflare
-  IPs. When that happens the Worker answers `fallback: "direct-public"`, and the app (and the widget) call the same
-  **public, keyless** CoinGecko onchain endpoint directly from the phone. No API key is ever shipped in the APK.
-- "Data provided by CoinGecko" attribution, linking to coingecko.com, appears on every screen and on the widget where
-  CoinGecko data is shown.
+- **Normal path:** the app calls the Seeker Tracker Mobile API (a Cloudflare Worker in `worker/`), which caches
+  responses in Workers KV and serves the last good value marked `stale` if the upstream errors.
+  - **With `COINGECKO_API_KEY`** (Analyst/Pro, or Demo with `COINGECKO_API_PLAN=demo`) the Worker uses the keyed API and
+    takes over automatically; the cron refreshes everything every 5 minutes.
+  - **Without a key** the Worker uses only the GeckoTerminal public API. CoinGecko documents that keyless pool as
+    roughly 5 calls/min per shared IP and not suited to scheduled polling, and Cloudflare Workers share egress IPs, so
+    some upstream calls get HTTP 429 whatever headers are sent (tested). The Worker therefore retries 429s, caches for
+    longer, rotates its `*/5` cron through three steps per tick (SKR, its sparkline, charts, trending, new pools, a demo search; the dApp
+    catalog every tick), so each item is refreshed roughly every 15-20 minutes when upstream allows. Items that have never been cached,
+    or arbitrary searches and portfolio price lookups, can answer 429 `fallback: "direct-public"` until upstream
+    cooperates. `/v1/health` shows `upstream`, cache ages and the last cron result.
+- **Fresh data first:** if the Worker's copy is more than 10 minutes old, the app fetches the same public GeckoTerminal
+  endpoint from the phone (its own IP, so a separate quota). Alerts never fire on cached prices, and SKR move alerts
+  re-baseline when the data source changes. No API key is ever shipped in the APK.
+- Attribution: "Data provided by CoinGecko" and "On-chain data powered by GeckoTerminal", linked to coingecko.com and
+  geckoterminal.com, appear wherever this data is shown, including the widget. This project is not affiliated with or
+  endorsed by CoinGecko.
 
 ## How Solana Mobile is used
 
