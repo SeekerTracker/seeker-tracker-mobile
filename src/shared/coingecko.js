@@ -134,3 +134,23 @@ export async function buildTokenPayload(fetcher, mint) {
   if (!market && pools[0]) market = { change24h: pools[0].change24h }
   return { token, market, pools, updatedAt: new Date().toISOString() }
 }
+
+/** CoinGecko onchain multi-token lookup (up to 30 addresses per call on the keyless API). */
+export const multiTokensPath = (mints) => `/onchain/networks/solana/tokens/multi/${mints.join(',')}`
+
+export function normalizeMultiTokens(payload) {
+  const out = {}
+  for (const item of payload?.data || []) {
+    const a = item.attributes || {}
+    out[a.address] = {
+      address: a.address,
+      name: a.name,
+      symbol: a.symbol,
+      decimals: a.decimals ?? null,
+      image: a.image_url && !String(a.image_url).includes('missing') ? a.image_url : null,
+      priceUsd: num(a.price_usd),
+      coingeckoId: a.coingecko_coin_id || null,
+    }
+  }
+  return out
+}

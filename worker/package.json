@@ -7,6 +7,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@solana-mobile/skr-domain": "^1.1.1",
     "@solana-mobile/skr-genesis-token": "^1.0.1",
     "@solana/kit": "^5.0.0"
   },
