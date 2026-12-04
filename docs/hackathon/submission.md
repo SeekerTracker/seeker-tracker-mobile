@@ -41,9 +41,8 @@ coin-level market data:
 - `/onchain/networks/solana/tokens/multi/{mints}`: portfolio pricing (up to 30 mints per call).
 
 A Cloudflare Worker calls CoinGecko, so no API key ships in the APK. It keeps a KV cache with a last-good fallback,
-and a 5-minute cron keeps SKR, charts, trending and new pools warm. Setting `COINGECKO_API_KEY` (pro or demo) switches
-the Worker to the keyed API with no other change. Until then it uses the keyless public API, and when that is
-rate-limited the app calls the same public endpoint directly from the phone. CoinGecko-backed screens show
+and a 5-minute cron refreshes SKR, charts, trending and new pools. Without a key, CoinGecko usually rate-limits Cloudflare's IPs, so those refreshes often fail. Setting `COINGECKO_API_KEY` (pro or demo) switches
+the Worker to the keyed API with no other change. Until then the Worker serves its last good copy, and the app calls the same keyless public endpoint directly from the phone. CoinGecko-backed screens show
 "Data provided by CoinGecko".
 
 ## How Solana Mobile is used
