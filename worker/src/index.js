@@ -101,6 +101,7 @@ async function cached(env, ctx, key, ttlSeconds, producer, { kv = true, force = 
 // Keyless mode only: after a 429, skip upstream calls for a short cooldown so requests fall straight
 // through to the KV last-good copy (or the app's direct-public fallback) instead of waiting on CoinGecko.
 let cgCooldownUntil = 0
+let cgWarming = false // the cron warmer always makes a real attempt per step
 const CG_COOLDOWN_MS = 20_000
 
 /** Cache TTLs are longer without a key: the cron keeps them warm and keyless quota is tiny. */
@@ -123,7 +124,7 @@ async function coingecko(env, path) {
   } else {
     // Keyless mode: CoinGecko public API (onchain data via GeckoTerminal, same schema).
     url = publicCoingeckoUrl(path)
-    if (Date.now() < cgCooldownUntil) {
+    if (!cgWarming && Date.now() < cgCooldownUntil) {
       const err = new HttpError(429, 'CoinGecko keyless rate limit (cooling down)')
       err.fallback = 'direct-public'
       throw err
@@ -567,6 +568,7 @@ async function warm(env, ctx) {
     await pause(env.COINGECKO_API_KEY ? 200 : 2500)
   }
   const force = { force: true }
+  cgWarming = true
   let skr = null
   await step('skr', async () => (skr = await getToken(env, ctx, SKR_MINT, force)))
   const topPool = skr?.pools?.[0]?.address
@@ -577,6 +579,7 @@ async function warm(env, ctx) {
   await step('pools:trending', () => getPoolList(env, ctx, 'trending', force))
   await step('pools:new', () => getPoolList(env, ctx, 'new', force))
   await step('catalog', () => getCatalog(env, ctx, force))
+  cgWarming = false
   const rec = { at: new Date().toISOString(), coingeckoSource: coingeckoSource(env), results }
   if (env.CACHE) await env.CACHE.put('warm:last', JSON.stringify(rec), { expirationTtl: 7 * 86400 }).catch(() => {})
   return rec
