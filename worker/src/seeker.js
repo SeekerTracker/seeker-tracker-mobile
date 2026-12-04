@@ -544,6 +544,20 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
             blockTime: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : null,
           })
         })
+        // Reverse-lookup .skr names for the counterparties (cached per owner).
+        const peers = [...new Set(messages.flatMap((x) => [x.from, x.to]).filter(Boolean))].slice(0, 16)
+        const names = new Map()
+        await Promise.all(
+          peers.map(async (p) => {
+            const r = await idsByOwner(env, ctx, p).catch(() => null)
+            const best = (r?.ids || []).slice().sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))[0]
+            if (best) names.set(p, best.name)
+          }),
+        )
+        for (const x of messages) {
+          x.fromName = (x.from && names.get(x.from)) || null
+          x.toName = (x.to && names.get(x.to)) || null
+        }
         return { address: addr, messages, scanned: sigs.length, parsed: candidates.length, updatedAt: new Date().toISOString() }
       },
       { kv: false },

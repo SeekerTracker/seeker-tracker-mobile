@@ -171,7 +171,9 @@ export function MessagesScreen() {
         <Card key={m.signature} onPress={() => void Linking.openURL(`https://solscan.io/tx/${m.signature}`)}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T bold size={13} color={m.direction === 'sent' ? C.muted : C.mint}>
-              {m.direction === 'sent' ? `To ${m.to ? short(m.to, 4) : '—'}` : `From ${m.from ? short(m.from, 4) : '—'}`}
+              {m.direction === 'sent'
+                ? `To ${m.toName ?? (m.to ? short(m.to, 4) : '—')}`
+                : `From ${m.fromName ?? (m.from ? short(m.from, 4) : '—')}`}
             </T>
             <T muted size={12}>
               {timeAgo(m.blockTime)}

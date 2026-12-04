@@ -55,6 +55,11 @@ export interface TokenPayload {
   market: Market | null
   pools: Pool[]
   updatedAt: string
+  /** Set by the Worker when it serves its last good copy because CoinGecko failed. */
+  stale?: boolean
+  cachedAt?: string
+  /** Set by the app: 'worker' (fresh), 'direct' (keyless CoinGecko from the phone) or 'stale'. */
+  source?: 'worker' | 'direct' | 'stale'
 }
 
 export interface Candle {
@@ -213,6 +218,8 @@ export interface InboxMessage {
   from: string | null
   to: string | null
   direction: 'sent' | 'received'
+  fromName?: string | null
+  toName?: string | null
   text: string
   blockTime: string | null
 }
