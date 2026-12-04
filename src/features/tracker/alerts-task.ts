@@ -9,10 +9,12 @@ import {
   getSeenLaunches,
   getSettings,
   getSkrBaseline,
+  getSkrBaselineSource,
   setAlerts,
   setLastCheck,
   setSeenLaunches,
   setSkrBaseline,
+  setSkrBaselineSource,
   setWidgetSnapshot,
 } from './alerts-store'
 import { api } from './api'
@@ -29,16 +31,23 @@ Notifications.setNotificationHandler({
   }),
 })
 
-async function notify(title: string, body: string, data: Record<string, string> = {}) {
-  await Notifications.scheduleNotificationAsync({ content: { title, body, data }, trigger: null })
-}
-
-export async function ensureNotificationPermission() {
-  await Notifications.setNotificationChannelAsync('alerts', {
+const ALERTS_CHANNEL = 'alerts'
+let channelReady: Promise<unknown> | null = null
+const ensureChannel = () =>
+  (channelReady ??= Notifications.setNotificationChannelAsync(ALERTS_CHANNEL, {
     name: 'Launch & price alerts',
     importance: Notifications.AndroidImportance.HIGH,
     lightColor: '#00FF88',
-  })
+  }).catch(() => (channelReady = null)))
+
+async function notify(title: string, body: string, data: Record<string, string> = {}) {
+  await ensureChannel()
+  // Android: post on the app's own "alerts" channel (not Expo's fallback channel).
+  await Notifications.scheduleNotificationAsync({ content: { title, body, data }, trigger: { channelId: ALERTS_CHANNEL } })
+}
+
+export async function ensureNotificationPermission() {
+  await ensureChannel()
   const current = await Notifications.getPermissionsAsync()
   if (current.granted) return true
   const req = await Notifications.requestPermissionsAsync()
@@ -83,9 +92,16 @@ export async function runAlertCheck({ silentFirstRun = true } = {}) {
     skrPrice = skr.token.priceUsd
     skrChange = skr.market?.change24h ?? null
     const base = getSkrBaseline()
-    if (skrPrice !== null) {
-      if (base === null) setSkrBaseline(skrPrice)
-      else {
+    // 'worker' and 'direct' are both live CoinGecko reads; 'stale' is a cached copy.
+    const source = skr.source === 'stale' ? 'stale' : 'live'
+    if (skrPrice !== null && source === 'stale') {
+      out.push('skr move skipped (cached price)')
+    } else if (skrPrice !== null) {
+      if (base === null || getSkrBaselineSource() !== source) {
+        // First run, or the baseline came from a different source: re-baseline instead of alerting.
+        setSkrBaseline(skrPrice)
+        setSkrBaselineSource(source)
+      } else {
         const move = ((skrPrice - base) / base) * 100
         if (settings.skrMove && Math.abs(move) >= settings.skrMovePct) {
           await notify(
@@ -96,6 +112,7 @@ export async function runAlertCheck({ silentFirstRun = true } = {}) {
             },
           )
           setSkrBaseline(skrPrice)
+          setSkrBaselineSource(source)
         }
       }
     }
@@ -109,6 +126,7 @@ export async function runAlertCheck({ silentFirstRun = true } = {}) {
   for (const a of alerts.filter((x) => x.active)) {
     try {
       const t = await api.token(a.mint)
+      if (t.source === 'stale') continue // only trigger on live prices
       const v = a.metric === 'price' ? t.token.priceUsd : t.token.liquidityUsd
       if (v === null) continue
       const hit = a.direction === 'above' ? v >= a.value : v <= a.value

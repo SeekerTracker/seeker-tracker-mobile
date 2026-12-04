@@ -85,14 +85,41 @@ async function publicCoingecko(path: string) {
   return res.json()
 }
 
+const STALE_MS = 10 * 60 * 1000
+
+type Sourced = { stale?: boolean; cachedAt?: string; source?: 'worker' | 'direct' | 'stale' }
+
+const tag = <T>(v: T, source: 'worker' | 'direct' | 'stale'): T =>
+  v && typeof v === 'object' && !Array.isArray(v) ? ({ ...(v as object), source } as T) : v
+
 async function viaCoingecko<T>(workerPath: string, direct: () => Promise<T>): Promise<T> {
-  if (Date.now() < directUntil) return direct()
+  if (Date.now() < directUntil) {
+    try {
+      return tag(await direct(), 'direct')
+    } catch {
+      directUntil = 0 // phone is rate-limited too; go back to the Worker (fresh or last-good)
+    }
+  }
   try {
-    return await request<T>(workerPath)
+    const res = await request<T>(workerPath)
+    const s = res as unknown as Sourced
+    // The Worker served its last-good copy. If that copy is old, prefer fresh data from the phone.
+    if (s?.stale) {
+      const age = s.cachedAt ? Date.now() - Date.parse(s.cachedAt) : Infinity
+      if (age > STALE_MS) {
+        try {
+          return tag(await direct(), 'direct')
+        } catch {
+          return tag(res, 'stale')
+        }
+      }
+      return tag(res, 'stale')
+    }
+    return tag(res, 'worker')
   } catch (e) {
     if (e instanceof ApiError && e.fallback === 'direct-public') {
       directUntil = Date.now() + 5 * 60 * 1000
-      return direct()
+      return tag(await direct(), 'direct')
     }
     throw e
   }

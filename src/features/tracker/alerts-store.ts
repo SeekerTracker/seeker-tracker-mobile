@@ -47,6 +47,9 @@ export const getSeenLaunches = () => read<string[]>('seenLaunches', [])
 export const setSeenLaunches = (p: string[]) => write('seenLaunches', p.slice(0, 300))
 export const getSkrBaseline = () => read<number | null>('skrBaseline', null)
 export const setSkrBaseline = (v: number) => write('skrBaseline', v)
+// Where the baseline price came from; a move is only alerted when both prices come from the same fresh source.
+export const getSkrBaselineSource = () => read<string | null>('skrBaselineSource', null)
+export const setSkrBaselineSource = (v: string) => write('skrBaselineSource', v)
 export const getLastCheck = () => read<string | null>('lastCheck', null)
 export const setLastCheck = (v: string) => write('lastCheck', v)
 

@@ -17,3 +17,7 @@ SEEKER_TRACKER_API = "https://seekertracker.com"
 [[kv_namespaces]]
 binding = "CACHE"
 id = "d64512dbda124a2c8c478ce91a7e5a90"
+
+# Keeps SKR, top-pool OHLCV, trending/new pools and the dApp catalog warm in KV (see warm() in src/index.js).
+[triggers]
+crons = ["*/5 * * * *"]

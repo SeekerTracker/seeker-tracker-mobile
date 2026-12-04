@@ -66,14 +66,14 @@ class HttpError extends Error {
 const mem = new Map()
 const MEM_MAX = 500
 
-async function cached(env, ctx, key, ttlSeconds, producer, { kv = true } = {}) {
+async function cached(env, ctx, key, ttlSeconds, producer, { kv = true, force = false } = {}) {
   const now = Date.now()
   const hit = mem.get(key)
-  if (hit && now - hit.t < ttlSeconds * 1000) return hit.v
+  if (!force && hit && now - hit.t < ttlSeconds * 1000) return hit.v
   let stored = null
   if (kv && env.CACHE) {
     stored = await env.CACHE.get(key, 'json').catch(() => null)
-    if (stored && now - stored.t < ttlSeconds * 1000) {
+    if (!force && stored && now - stored.t < ttlSeconds * 1000) {
       mem.set(key, stored)
       return stored.v
     }
@@ -98,6 +98,14 @@ async function cached(env, ctx, key, ttlSeconds, producer, { kv = true } = {}) {
 
 /* -------------------------------------------------------------- coingecko */
 
+// Keyless mode only: after a 429, skip upstream calls for a short cooldown so requests fall straight
+// through to the KV last-good copy (or the app's direct-public fallback) instead of waiting on CoinGecko.
+let cgCooldownUntil = 0
+const CG_COOLDOWN_MS = 20_000
+
+/** Cache TTLs are longer without a key: the cron keeps them warm and keyless quota is tiny. */
+const cgTtl = (env, seconds) => (env.COINGECKO_API_KEY ? seconds : seconds * 3)
+
 function coingeckoSource(env) {
   if (!env.COINGECKO_API_KEY) return 'public'
   return env.COINGECKO_API_PLAN === 'demo' ? 'demo' : 'pro'
@@ -115,12 +123,18 @@ async function coingecko(env, path) {
   } else {
     // Keyless mode: CoinGecko public API (onchain data via GeckoTerminal, same schema).
     url = publicCoingeckoUrl(path)
+    if (Date.now() < cgCooldownUntil) {
+      const err = new HttpError(429, 'CoinGecko keyless rate limit (cooling down)')
+      err.fallback = 'direct-public'
+      throw err
+    }
   }
   const res = await fetch(url, { headers })
   if (!res.ok) {
     const body = await res.text()
     // In keyless mode CoinGecko often rate-limits shared Cloudflare egress IPs. Tell the app it may
     // fetch the same public, keyless endpoint itself (no key is ever involved) until a key is configured.
+    if (!key && res.status === 429) cgCooldownUntil = Date.now() + CG_COOLDOWN_MS
     const err = new HttpError(res.status === 429 ? 429 : 502, `CoinGecko ${res.status}: ${body.slice(0, 160)}`)
     if (!key) err.fallback = 'direct-public'
     throw err
@@ -128,22 +142,22 @@ async function coingecko(env, path) {
   return res.json()
 }
 
-async function getToken(env, ctx, mint) {
-  return cached(env, ctx, `token:${mint}`, 120, () => buildTokenPayload((path) => coingecko(env, path), mint))
+async function getToken(env, ctx, mint, opts = {}) {
+  return cached(env, ctx, `token:${mint}`, cgTtl(env, 120), () => buildTokenPayload((path) => coingecko(env, path), mint), opts)
 }
 
-async function getOhlcv(env, ctx, pool, timeframe) {
+async function getOhlcv(env, ctx, pool, timeframe, opts = {}) {
   const tf = ['minute', 'hour', 'day'].includes(timeframe) ? timeframe : 'hour'
-  return cached(env, ctx, `ohlcv:${pool}:${tf}`, 300, async () => {
+  return cached(env, ctx, `ohlcv:${pool}:${tf}`, cgTtl(env, 300), async () => {
     return normalizeOhlcv(await coingecko(env, ohlcvPath(pool, tf)), pool, tf)
-  })
+  }, opts)
 }
 
-async function getPoolList(env, ctx, kind) {
-  return cached(env, ctx, `pools:${kind}`, 180, async () => {
+async function getPoolList(env, ctx, kind, opts = {}) {
+  return cached(env, ctx, `pools:${kind}`, cgTtl(env, 180), async () => {
     const res = await coingecko(env, poolListPath(kind))
     return { kind, pools: normalizePools(res), updatedAt: new Date().toISOString() }
-  })
+  }, opts)
 }
 
 async function searchPools(env, ctx, q) {
@@ -171,9 +185,8 @@ async function getPrices(env, ctx, mintsParam) {
     env,
     ctx,
     key,
-    120,
+    cgTtl(env, 120),
     async () => ({ tokens: normalizeMultiTokens(await coingecko(env, multiTokensPath(mints))), updatedAt: new Date().toISOString() }),
-    { kv: false },
   )
 }
 
@@ -204,7 +217,7 @@ function slimApp(node, category) {
   }
 }
 
-async function getCatalog(env, ctx) {
+async function getCatalog(env, ctx, opts = {}) {
   return cached(env, ctx, 'catalog:v1', 600, async () => {
     const res = await fetch(`${env.SEEKER_TRACKER_API}/api/dappstore`, {
       headers: { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0' },
@@ -224,7 +237,7 @@ async function getCatalog(env, ctx) {
     }
     apps.sort((a, b) => (b.firstSeenAt || '').localeCompare(a.firstSeenAt || '') || a.name.localeCompare(b.name))
     return { total: apps.length, lastSyncAt: data.lastSyncAt || null, apps }
-  })
+  }, opts)
 }
 
 async function getLaunches(env, ctx, { limit = 40, q = '', category = '' } = {}) {
@@ -432,10 +445,22 @@ async function route(request, env, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { headers: CORS })
 
   if (path === '/' || path === '/v1' || path === '/v1/health') {
+    const cache = {}
+    if (env.CACHE) {
+      await Promise.all(
+        WARM_KEYS.map(async (k) => {
+          const rec = await env.CACHE.get(k, 'json').catch(() => null)
+          cache[k] = rec ? { cachedAt: new Date(rec.t).toISOString(), ageSeconds: Math.round((Date.now() - rec.t) / 1000) } : null
+        }),
+      )
+    }
+    const lastWarm = env.CACHE ? await env.CACHE.get('warm:last', 'json').catch(() => null) : null
     return json({
       ok: true,
       name: 'seeker-tracker-mobile-api',
       coingeckoSource: coingeckoSource(env),
+      cache,
+      lastWarm,
       endpoints: [
         'GET /v1/home', 'GET /v1/skr', 'GET /v1/token/:mint', 'GET /v1/ohlcv/:pool?timeframe=hour',
         'GET /v1/pools/trending', 'GET /v1/pools/new', 'GET /v1/search?q=', 'GET /v1/launches?limit=&q=&category=',
@@ -522,7 +547,45 @@ async function route(request, env, ctx) {
   throw new HttpError(404, 'Not found')
 }
 
+/* ------------------------------------------------------------------ warmer */
+
+// Keys the cron keeps warm so a fresh install (or a judge) hits a filled KV cache even when keyless
+// CoinGecko is rate-limiting Cloudflare. With COINGECKO_API_KEY set the same code uses the keyed API.
+const WARM_KEYS = [`token:${SKR_MINT}`, 'pools:trending', 'pools:new', 'catalog:v1']
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function warm(env, ctx) {
+  const results = {}
+  const step = async (name, fn) => {
+    try {
+      const v = await fn()
+      results[name] = v && v.stale ? 'stale' : 'ok'
+    } catch (e) {
+      results[name] = `error: ${String(e?.message || e).slice(0, 80)}`
+    }
+    await pause(env.COINGECKO_API_KEY ? 200 : 2500)
+  }
+  const force = { force: true }
+  let skr = null
+  await step('skr', async () => (skr = await getToken(env, ctx, SKR_MINT, force)))
+  const topPool = skr?.pools?.[0]?.address
+  if (topPool) {
+    await step('ohlcv:hour', () => getOhlcv(env, ctx, topPool, 'hour', force))
+    await step('ohlcv:day', () => getOhlcv(env, ctx, topPool, 'day', force))
+  }
+  await step('pools:trending', () => getPoolList(env, ctx, 'trending', force))
+  await step('pools:new', () => getPoolList(env, ctx, 'new', force))
+  await step('catalog', () => getCatalog(env, ctx, force))
+  const rec = { at: new Date().toISOString(), coingeckoSource: coingeckoSource(env), results }
+  if (env.CACHE) await env.CACHE.put('warm:last', JSON.stringify(rec), { expirationTtl: 7 * 86400 }).catch(() => {})
+  return rec
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(warm(env, ctx))
+  },
   async fetch(request, env, ctx) {
     try {
       return await route(request, env, ctx)
