@@ -94,7 +94,7 @@ All token data comes from CoinGecko. Onchain endpoints use network `solana`.
 - **Normal path:** the app calls the Seeker Tracker Mobile API (a Cloudflare Worker in `worker/`), which holds the
   CoinGecko key (`COINGECKO_API_KEY`, Analyst/Pro or Demo) and caches responses in Workers KV. If CoinGecko errors, the
   Worker serves the last good value marked `stale`. A cron (`*/5 * * * *`) refreshes SKR, its top-pool OHLCV, trending
-  and new pools, and the dApp catalog, so fresh installs hit a warm cache. Cache ages are shown at `/v1/health`.
+  and new pools, and the dApp catalog, so fresh installs hit a warm cache. Without a key these refreshes are often rate-limited; `/v1/health` shows cache ages and the last result.
 - **Fresh data first:** if the Worker's last good copy is more than 10 minutes old, the app fetches the same public
   endpoint from the phone. Alerts never fire on cached prices, and SKR move alerts re-baseline when the data source changes.
 - **Keyless fallback:** without a key, the Worker uses CoinGecko's public API, which often rate-limits shared Cloudflare
