@@ -4,14 +4,27 @@
 app (Expo / React Native, package `com.seekertracker.mobile`) for Solana Seeker owners. It uses the data behind
 [seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API**.
 
-**Download the APK:** [Releases → latest](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest)
+**Download the APK:** [latest release (v1.2.0)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
+Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a different key.
+
+**Hackathon pack:** [demo script and shot list](docs/hackathon/demo-script.md) ·
+[submission text](docs/hackathon/submission.md) · [judge test checklist](docs/hackathon/judge-checklist.md)
+
+### On a Solana Seeker (v1.1.x, 5 Dec 2026)
+
+| Seekers | Staking & directory | Seeker ID + card | Seeker Connect |
+| --- | --- | --- | --- |
+| ![Seekers](docs/screenshots/device/seekers.png) | ![Staking and directory](docs/screenshots/device/staking-directory.png) | ![Seeker ID](docs/screenshots/device/seeker-id.png) | ![Seeker Connect](docs/screenshots/device/seeker-connect.png) |
+
+| Alerts | Alert notifications | Home-screen widget |
+| --- | --- | --- |
+| ![Alerts](docs/screenshots/device/alerts.png) | ![Notifications](docs/screenshots/device/notification.png) | ![SKR Pulse widget](docs/screenshots/device/widget.png) |
+
+### Emulator (v1.0.0, Android 15, Fake Wallet)
 
 | Pulse | Markets (SKR pools) | Wallet | Swap |
 | --- | --- | --- | --- |
 | ![Pulse](docs/screenshots/pulse.png) | ![Markets](docs/screenshots/markets.png) | ![Wallet](docs/screenshots/wallet.png) | ![Swap](docs/screenshots/swap.png) |
-
-These screenshots come from the v1.0.0 build on an Android 15 emulator with Solana Mobile's Fake Wallet. Screens added
-in v1.1.0 (Seekers tab, messages, portfolio, ID card) are not pictured yet.
 
 ## Built during the hackathon (from 1 Dec 2026)
 
@@ -80,7 +93,10 @@ All token data comes from CoinGecko. Onchain endpoints use network `solana`.
 
 - **Normal path:** the app calls the Seeker Tracker Mobile API (a Cloudflare Worker in `worker/`), which holds the
   CoinGecko key (`COINGECKO_API_KEY`, Analyst/Pro or Demo) and caches responses in Workers KV. If CoinGecko errors, the
-  Worker serves the last good value marked `stale`.
+  Worker serves the last good value marked `stale`. A cron (`*/5 * * * *`) refreshes SKR, its top-pool OHLCV, trending
+  and new pools, and the dApp catalog, so fresh installs hit a warm cache. Cache ages are shown at `/v1/health`.
+- **Fresh data first:** if the Worker's last good copy is more than 10 minutes old, the app fetches the same public
+  endpoint from the phone. Alerts never fire on cached prices, and SKR move alerts re-baseline when the data source changes.
 - **Keyless fallback:** without a key, the Worker uses CoinGecko's public API, which often rate-limits shared Cloudflare
   IPs. When that happens the Worker answers `fallback: "direct-public"`, and the app (and the widget) call the same
   **public, keyless** CoinGecko onchain endpoint directly from the phone. No API key is ever shipped in the APK.
