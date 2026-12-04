@@ -6,15 +6,18 @@
 **Website:** https://seekertracker.com (existed before the hackathon; the app and its API are new)
 
 ## Problem
+
 Seeker owners have no single mobile place to follow their own ecosystem: what launched on the dApp Store today,
 how SKR and the long tail of Seeker-adjacent tokens are trading, who owns which .skr ID, how SKR staking is doing, and
 what their own Seeker wallet holds. That information is spread across explorers, DEX screeners and the dApp Store.
 
 ## User
+
 Solana Seeker owners, especially Seeker Genesis Token holders who stake SKR, try new dApp Store apps and trade
 small-cap Solana tokens from their phone.
 
 ## What it does
+
 - **Pulse:** SKR price, chart, market cap, liquidity, 24h volume and 7d change, plus a feed of new dApp Store launches.
 - **New dApps:** the dApp Store catalog tracked by seekertracker.com, newest first, with categories and app details.
 - **Markets:** every pool trading SKR, Solana trending pools, new pools and token search. Token pages show
@@ -33,19 +36,25 @@ small-cap Solana tokens from their phone.
 - **Buy SKR:** Jupiter quote and swap signed in the connected wallet. Not yet tested with a real mainnet swap.
 
 ## How CoinGecko is used
-All market data comes from CoinGecko's onchain (GeckoTerminal) API for the `solana` network, plus `/coins/{id}` for
-coin-level market data:
+
+All market data comes from CoinGecko's onchain (GeckoTerminal) API for the `solana` network. With a key the Worker also
+uses `/coins/{id}`; keyless, 7-day change and the sparkline are derived from pool OHLCV:
+
 - `/onchain/networks/solana/tokens/{mint}` and `/tokens/{mint}/pools`: token pages and SKR.
 - `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}`: charts.
 - `/onchain/networks/solana/trending_pools` and `/new_pools`, plus `/onchain/search/pools`: Markets.
 - `/onchain/networks/solana/tokens/multi/{mints}`: portfolio pricing (up to 30 mints per call).
 
-A Cloudflare Worker calls CoinGecko, so no API key ships in the APK. It keeps a KV cache with a last-good fallback,
-and a 5-minute cron refreshes SKR, charts, trending and new pools. Without a key, CoinGecko usually rate-limits Cloudflare's IPs, so those refreshes often fail. Setting `COINGECKO_API_KEY` (pro or demo) switches
-the Worker to the keyed API with no other change. Until then the Worker serves its last good copy, and the app calls the same keyless public endpoint directly from the phone. CoinGecko-backed screens show
-"Data provided by CoinGecko".
+A Cloudflare Worker calls CoinGecko, so no API key ships in the APK. It keeps a KV cache with a last-good fallback.
+Setting `COINGECKO_API_KEY` (pro or demo) switches the Worker to the keyed API with no other change. Until a key is
+set, the Worker uses only the GeckoTerminal public API, which CoinGecko documents as a small shared per-IP quota
+(~5 calls/min); Cloudflare's shared egress IPs often hit it, so the Worker retries, caches longer, and refreshes a
+rotating subset of items on its 5-minute cron (each roughly every 15-20 minutes). Where upstream still refuses, the
+Worker serves its last good copy and the app calls the same public endpoint directly from the phone. Screens show
+"Data provided by CoinGecko" and "On-chain data powered by GeckoTerminal". Not affiliated with or endorsed by CoinGecko.
 
 ## How Solana Mobile is used
+
 - **Seeker Connect** (`@solana-mobile/seeker-connect-react-native`) is the primary connect, sign-in and transaction
   flow, with **Mobile Wallet Adapter** as the fallback.
 - **Seeker Genesis Token** (`@solana-mobile/skr-genesis-token`): verification after Sign In With Solana and the
@@ -56,11 +65,13 @@ the Worker to the keyed API with no other change. Until then the Worker serves i
   ready for the Solana dApp Store.
 
 ## Built since 1 Dec 2026
+
 The repository's first commit is dated 5 Dec 2026. Everything in the app and its Worker API was built during the
-hackathon: releases v1.0.0 → v1.2.0, all tested on a physical Seeker. The seekertracker.com website and its data
+hackathon: releases v1.0.0 → v1.2.1, all tested on a physical Seeker. The seekertracker.com website and its data
 (dApp catalog, .skr index, activity scanner) existed before and are used as data sources.
 
 ## Links
+
 - Demo video: _(add link)_
 - Latest APK: https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest
 - Judge checklist: docs/hackathon/judge-checklist.md
