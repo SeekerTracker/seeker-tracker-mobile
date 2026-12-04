@@ -1,0 +1,447 @@
+/**
+ * Seeker Tracker Mobile API — a small Cloudflare Worker that sits between the
+ * Android app and its upstreams, so no API key ever ships inside the APK.
+ *
+ *  - CoinGecko (coins + onchain/GeckoTerminal endpoints, network "solana")
+ *  - Seeker Tracker dApp Store catalog (seekertracker.com)
+ *  - Jupiter swap quotes / transactions
+ *  - Solana JSON-RPC (allow-listed methods only)
+ *  - Seeker Genesis Token + SKR balance lookups and Sign-In-With-Solana checks
+ */
+import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token'
+import {
+  ATTRIBUTION,
+  SKR_MINT,
+  SOL_MINT,
+  buildTokenPayload,
+  normalizeOhlcv,
+  normalizePools,
+  ohlcvPath,
+  poolListPath,
+  publicCoingeckoUrl,
+  searchPath,
+} from '../../src/shared/coingecko.js'
+import { address as toAddress, createSolanaRpc, getAddressEncoder } from '@solana/kit'
+
+const APP_DOMAIN = 'seekertracker.com'
+const JUPITER = 'https://lite-api.jup.ag/swap/v1'
+const DEFAULT_RPC = 'https://solana-rpc.publicnode.com'
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET,POST,OPTIONS',
+  'access-control-allow-headers': 'content-type',
+}
+
+const RPC_METHODS = new Set([
+  'getAccountInfo', 'getBalance', 'getBlockHeight', 'getEpochInfo', 'getFeeForMessage', 'getGenesisHash',
+  'getLatestBlockhash', 'getMinimumBalanceForRentExemption', 'getMultipleAccounts', 'getRecentPrioritizationFees',
+  'getSignatureStatuses', 'getSignaturesForAddress', 'getSlot', 'getTokenAccountBalance', 'getTokenAccountsByOwner',
+  'getTransaction', 'getVersion', 'isBlockhashValid', 'sendTransaction', 'simulateTransaction', 'getHealth',
+])
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', ...CORS, ...extra },
+  })
+}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+/* ------------------------------------------------------------------ cache */
+
+async function cached(ctx, key, ttlSeconds, producer) {
+  const cache = caches.default
+  const req = new Request(`https://cache.seeker-tracker-mobile.internal/${encodeURIComponent(key)}`)
+  const hit = await cache.match(req)
+  if (hit) return hit.json()
+  const value = await producer()
+  const res = new Response(JSON.stringify(value), {
+    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttlSeconds}` },
+  })
+  ctx.waitUntil(cache.put(req, res))
+  return value
+}
+
+/* -------------------------------------------------------------- coingecko */
+
+function coingeckoSource(env) {
+  if (!env.COINGECKO_API_KEY) return 'public'
+  return env.COINGECKO_API_PLAN === 'demo' ? 'demo' : 'pro'
+}
+
+/** path is a CoinGecko v3 path, e.g. "/coins/seeker" or "/onchain/networks/solana/tokens/<mint>". */
+async function coingecko(env, path) {
+  const key = env.COINGECKO_API_KEY
+  let url
+  const headers = { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0 (+https://seekertracker.com)' }
+  if (key) {
+    const demo = env.COINGECKO_API_PLAN === 'demo'
+    url = (demo ? 'https://api.coingecko.com/api/v3' : 'https://pro-api.coingecko.com/api/v3') + path
+    headers[demo ? 'x-cg-demo-api-key' : 'x-cg-pro-api-key'] = key
+  } else {
+    // Keyless mode: CoinGecko public API (onchain data via GeckoTerminal, same schema).
+    url = publicCoingeckoUrl(path)
+  }
+  const res = await fetch(url, { headers })
+  if (!res.ok) {
+    const body = await res.text()
+    // In keyless mode CoinGecko often rate-limits shared Cloudflare egress IPs. Tell the app it may
+    // fetch the same public, keyless endpoint itself (no key is ever involved) until a key is configured.
+    const err = new HttpError(res.status === 429 ? 429 : 502, `CoinGecko ${res.status}: ${body.slice(0, 160)}`)
+    if (!key) err.fallback = 'direct-public'
+    throw err
+  }
+  return res.json()
+}
+
+async function getToken(env, ctx, mint) {
+  return cached(ctx, `token:${mint}:${coingeckoSource(env)}`, 60, () => buildTokenPayload((path) => coingecko(env, path), mint))
+}
+
+async function getOhlcv(env, ctx, pool, timeframe) {
+  const tf = ['minute', 'hour', 'day'].includes(timeframe) ? timeframe : 'hour'
+  return cached(ctx, `ohlcv:${pool}:${tf}:${coingeckoSource(env)}`, 120, async () => {
+    return normalizeOhlcv(await coingecko(env, ohlcvPath(pool, tf)), pool, tf)
+  })
+}
+
+async function getPoolList(env, ctx, kind) {
+  return cached(ctx, `pools:${kind}:${coingeckoSource(env)}`, 120, async () => {
+    const res = await coingecko(env, poolListPath(kind))
+    return { kind, pools: normalizePools(res), updatedAt: new Date().toISOString() }
+  })
+}
+
+async function searchPools(env, ctx, q) {
+  const query = q.trim().slice(0, 60)
+  if (query.length < 2) throw new HttpError(400, 'q must be at least 2 characters')
+  return cached(ctx, `search:${query.toLowerCase()}:${coingeckoSource(env)}`, 300, async () => {
+    const res = await coingecko(env, searchPath(query))
+    return { query, pools: normalizePools(res).slice(0, 10) }
+  })
+}
+
+/* --------------------------------------------------------------- launches */
+
+function slimApp(node, category) {
+  const r = node.lastRelease || {}
+  const p = r.publisherDetails || {}
+  const site = p.websiteOverride || p.website || null
+  return {
+    package: node.androidPackage,
+    name: r.displayName || node.androidPackage,
+    subtitle: r.subtitle || '',
+    description: (r.description || '').slice(0, 600),
+    icon: r.icon?.uri || null,
+    category,
+    publisher: p.name || null,
+    website: site,
+    twitter: p.twitter || null,
+    rating: node.rating?.rating ?? null,
+    reviews: Array.isArray(node.rating?.reviewsByRating)
+      ? node.rating.reviewsByRating.reduce((s, n) => s + (Number(n) || 0), 0)
+      : 0,
+    version: r.androidDetails?.version || null,
+    updatedOn: r.updatedOn || null,
+    firstSeenAt: node.firstSeenAt || null,
+    url: `https://seekertracker.com/dapps/${node.androidPackage}`,
+  }
+}
+
+async function getCatalog(env, ctx) {
+  return cached(ctx, 'catalog:v1', 600, async () => {
+    const res = await fetch(`${env.SEEKER_TRACKER_API}/api/dappstore`, {
+      headers: { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0' },
+    })
+    if (!res.ok) throw new HttpError(502, `Seeker Tracker catalog ${res.status}`)
+    const data = await res.json()
+    const seen = new Set()
+    const apps = []
+    for (const unit of data.data?.explore?.units?.edges || []) {
+      const category = unit.node?.category?.name || null
+      for (const edge of unit.node?.dApps?.edges || []) {
+        const node = edge.node
+        if (!node?.androidPackage || seen.has(node.androidPackage)) continue
+        seen.add(node.androidPackage)
+        apps.push(slimApp(node, category))
+      }
+    }
+    apps.sort((a, b) => (b.firstSeenAt || '').localeCompare(a.firstSeenAt || '') || a.name.localeCompare(b.name))
+    return { total: apps.length, lastSyncAt: data.lastSyncAt || null, apps }
+  })
+}
+
+async function getLaunches(env, ctx, { limit = 40, q = '', category = '' } = {}) {
+  const catalog = await getCatalog(env, ctx)
+  let apps = catalog.apps
+  if (category) apps = apps.filter((a) => (a.category || '').toLowerCase() === category.toLowerCase())
+  if (q) {
+    const needle = q.toLowerCase()
+    apps = apps.filter((a) => `${a.name} ${a.subtitle} ${a.publisher} ${a.package}`.toLowerCase().includes(needle))
+  }
+  const categories = [...new Set(catalog.apps.map((a) => a.category).filter(Boolean))].sort()
+  return {
+    total: catalog.total,
+    lastSyncAt: catalog.lastSyncAt,
+    categories,
+    apps: apps.slice(0, Math.min(Math.max(Number(limit) || 40, 1), 200)),
+    source: 'https://seekertracker.com/dapps',
+  }
+}
+
+/* ------------------------------------------------------------------ solana */
+
+function rpcUrl(env) {
+  return env.SOLANA_RPC_URL || DEFAULT_RPC
+}
+
+async function proxyRpc(env, request) {
+  const body = await request.json().catch(() => null)
+  if (!body) throw new HttpError(400, 'Invalid JSON-RPC body')
+  const calls = Array.isArray(body) ? body : [body]
+  if (calls.length > 10) throw new HttpError(400, 'Batch too large')
+  for (const call of calls) {
+    if (!RPC_METHODS.has(call?.method)) throw new HttpError(403, `RPC method not allowed: ${call?.method}`)
+  }
+  const res = await fetch(rpcUrl(env), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', ...CORS } })
+}
+
+async function rpcCall(env, method, params) {
+  const res = await fetch(rpcUrl(env), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  })
+  const data = await res.json()
+  if (data.error) throw new HttpError(502, `RPC ${method}: ${data.error.message}`)
+  return data.result
+}
+
+function assertAddress(value) {
+  try {
+    return toAddress(value)
+  } catch {
+    throw new HttpError(400, 'Invalid Solana address')
+  }
+}
+
+async function getWallet(env, ctx, owner) {
+  const addr = assertAddress(owner)
+  return cached(ctx, `wallet:${addr}`, 30, async () => {
+    const rpc = createSolanaRpc(rpcUrl(env))
+    const [lamports, skrAccounts, sgts, skr] = await Promise.all([
+      rpcCall(env, 'getBalance', [addr, { commitment: 'confirmed' }]),
+      rpcCall(env, 'getTokenAccountsByOwner', [addr, { mint: SKR_MINT }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
+      getSeekerGenesisTokens(rpc, addr).catch(() => null),
+      getToken(env, ctx, SKR_MINT).catch(() => null),
+    ])
+    const skrBalance = (skrAccounts.value || []).reduce(
+      (sum, acc) => sum + Number(acc.account?.data?.parsed?.info?.tokenAmount?.uiAmountString || 0),
+      0,
+    )
+    const skrPrice = skr?.token?.priceUsd ?? null
+    return {
+      address: addr,
+      sol: lamports.value / 1e9,
+      skr: skrBalance,
+      skrUsd: skrPrice === null ? null : skrBalance * skrPrice,
+      skrPriceUsd: skrPrice,
+      seekerGenesisToken: sgts === null ? null : sgts.length > 0,
+      sgtMints: sgts === null ? [] : sgts.map((t) => t.mint),
+      cluster: 'mainnet',
+    }
+  })
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+/** Verifies a Sign-In-With-Solana result produced through Mobile Wallet Adapter, then checks SGT ownership. */
+async function verifySignIn(env, ctx, request) {
+  const body = await request.json().catch(() => null)
+  if (!body?.address || !body?.signedMessage || !body?.signature) {
+    throw new HttpError(400, 'address, signedMessage and signature (base64) are required')
+  }
+  const addr = assertAddress(body.address)
+  const messageBytes = b64ToBytes(body.signedMessage)
+  const signature = b64ToBytes(body.signature)
+  const message = new TextDecoder().decode(messageBytes)
+  const lines = message.split('\n')
+  const errors = []
+  if (![APP_DOMAIN, 'seeker-tracker-mobile'].some((d) => lines[0]?.startsWith(`${d} wants you to sign in with your Solana account:`))) errors.push('domain')
+  if (lines[1]?.trim() !== addr) errors.push('address')
+  const issuedAt = message.match(/Issued At: (.+)/)?.[1]
+  const issuedMs = issuedAt ? Date.parse(issuedAt) : NaN
+  if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 10 * 60 * 1000) errors.push('issuedAt')
+  const expires = message.match(/Expiration Time: (.+)/)?.[1]
+  if (expires && Date.parse(expires) < Date.now() - 60 * 1000) errors.push('expired')
+
+  const pubkey = await crypto.subtle.importKey(
+    'raw',
+    getAddressEncoder().encode(addr),
+    { name: 'Ed25519' },
+    false,
+    ['verify'],
+  )
+  const signatureValid = await crypto.subtle.verify({ name: 'Ed25519' }, pubkey, signature, messageBytes)
+  if (!signatureValid) errors.push('signature')
+  const verified = errors.length === 0
+  let wallet = null
+  if (verified) wallet = await getWallet(env, ctx, addr).catch(() => null)
+  return {
+    verified,
+    errors,
+    address: addr,
+    seekerGenesisToken: wallet?.seekerGenesisToken ?? null,
+    sgtMints: wallet?.sgtMints ?? [],
+    skr: wallet?.skr ?? null,
+  }
+}
+
+/* ------------------------------------------------------------------- swap */
+
+async function swapQuote(url) {
+  const inputMint = url.searchParams.get('inputMint') || SOL_MINT
+  const outputMint = url.searchParams.get('outputMint') || SKR_MINT
+  const amount = url.searchParams.get('amount')
+  const slippageBps = url.searchParams.get('slippageBps') || '100'
+  if (!amount || !/^\d+$/.test(amount)) throw new HttpError(400, 'amount (base units) is required')
+  assertAddress(inputMint)
+  assertAddress(outputMint)
+  const qs = new URLSearchParams({ inputMint, outputMint, amount, slippageBps, restrictIntermediateTokens: 'true' })
+  const res = await fetch(`${JUPITER}/quote?${qs}`)
+  const data = await res.json()
+  if (!res.ok) throw new HttpError(502, data?.error || `Jupiter ${res.status}`)
+  return data
+}
+
+async function swapTransaction(request) {
+  const body = await request.json().catch(() => null)
+  if (!body?.quoteResponse || !body?.userPublicKey) throw new HttpError(400, 'quoteResponse and userPublicKey are required')
+  assertAddress(body.userPublicKey)
+  const res = await fetch(`${JUPITER}/swap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      quoteResponse: body.quoteResponse,
+      userPublicKey: body.userPublicKey,
+      wrapAndUnwrapSol: true,
+      dynamicComputeUnitLimit: true,
+      dynamicSlippage: false,
+      prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 200000, priorityLevel: 'medium' } },
+    }),
+  })
+  const data = await res.json()
+  if (!res.ok || !data.swapTransaction) throw new HttpError(502, data?.error || `Jupiter swap ${res.status}`)
+  return { swapTransaction: data.swapTransaction, lastValidBlockHeight: data.lastValidBlockHeight }
+}
+
+/* ----------------------------------------------------------------- router */
+
+async function route(request, env, ctx) {
+  const url = new URL(request.url)
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  const m = (re) => path.match(re)
+  const withAttribution = (data) => ({ ...data, attribution: ATTRIBUTION, coingeckoSource: coingeckoSource(env) })
+
+  if (request.method === 'OPTIONS') return new Response(null, { headers: CORS })
+
+  if (path === '/' || path === '/v1' || path === '/v1/health') {
+    return json({
+      ok: true,
+      name: 'seeker-tracker-mobile-api',
+      coingeckoSource: coingeckoSource(env),
+      endpoints: [
+        'GET /v1/home', 'GET /v1/skr', 'GET /v1/token/:mint', 'GET /v1/ohlcv/:pool?timeframe=hour',
+        'GET /v1/pools/trending', 'GET /v1/pools/new', 'GET /v1/search?q=', 'GET /v1/launches?limit=&q=&category=',
+        'GET /v1/launches/:package', 'GET /v1/widget', 'GET /v1/wallet/:address', 'POST /v1/auth/verify',
+        'GET /v1/swap/quote', 'POST /v1/swap/tx', 'POST /v1/rpc',
+      ],
+    })
+  }
+
+  if (request.method === 'GET') {
+    if (path === '/v1/skr') return json(withAttribution(await getToken(env, ctx, SKR_MINT)))
+    let match
+    if ((match = m(/^\/v1\/token\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) {
+      return json(withAttribution(await getToken(env, ctx, match[1])))
+    }
+    if ((match = m(/^\/v1\/ohlcv\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) {
+      return json(withAttribution(await getOhlcv(env, ctx, match[1], url.searchParams.get('timeframe'))))
+    }
+    if ((match = m(/^\/v1\/pools\/(trending|new)$/))) return json(withAttribution(await getPoolList(env, ctx, match[1])))
+    if (path === '/v1/search') return json(withAttribution(await searchPools(env, ctx, url.searchParams.get('q') || '')))
+    if (path === '/v1/launches') {
+      return json(
+        await getLaunches(env, ctx, {
+          limit: url.searchParams.get('limit'),
+          q: url.searchParams.get('q') || '',
+          category: url.searchParams.get('category') || '',
+        }),
+      )
+    }
+    if ((match = m(/^\/v1\/launches\/([A-Za-z0-9._-]+)$/))) {
+      const catalog = await getCatalog(env, ctx)
+      const app = catalog.apps.find((a) => a.package === match[1])
+      if (!app) throw new HttpError(404, 'App not found')
+      return json({ app })
+    }
+    if (path === '/v1/home') {
+      const [skr, launches] = await Promise.all([
+        getToken(env, ctx, SKR_MINT).catch((e) => ({ error: e.message })),
+        getLaunches(env, ctx, { limit: 12 }).catch((e) => ({ error: e.message, apps: [] })),
+      ])
+      return json(withAttribution({ skr, launches }))
+    }
+    if (path === '/v1/widget') {
+      const [skr, launches] = await Promise.all([
+        getToken(env, ctx, SKR_MINT).catch(() => null),
+        getLaunches(env, ctx, { limit: 3 }).catch(() => ({ apps: [] })),
+      ])
+      return json(
+        withAttribution({
+          skr: skr ? { priceUsd: skr.token.priceUsd, change24h: skr.market?.change24h ?? null, liquidityUsd: skr.token.liquidityUsd } : null,
+          launches: launches.apps.map((a) => ({ name: a.name, package: a.package, category: a.category, firstSeenAt: a.firstSeenAt })),
+          updatedAt: new Date().toISOString(),
+        }),
+      )
+    }
+    if ((match = m(/^\/v1\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) return json(await getWallet(env, ctx, match[1]))
+    if (path === '/v1/swap/quote') return json(await swapQuote(url))
+  }
+
+  if (request.method === 'POST') {
+    if (path === '/v1/rpc') return proxyRpc(env, request)
+    if (path === '/v1/auth/verify') return json(await verifySignIn(env, ctx, request))
+    if (path === '/v1/swap/tx') return json(await swapTransaction(request))
+  }
+
+  throw new HttpError(404, 'Not found')
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await route(request, env, ctx)
+    } catch (err) {
+      const status = err instanceof HttpError ? err.status : 500
+      return json({ error: err?.message || 'Internal error', fallback: err?.fallback || null }, status)
+    }
+  },
+}

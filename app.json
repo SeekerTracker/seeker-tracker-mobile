@@ -2,14 +2,22 @@
   "expo": {
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#031A17",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
-      "package": "com.anonymous.seeker_tracker_mobile",
-      "predictiveBackGestureEnabled": false
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "package": "com.seekertracker.mobile",
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.WAKE_LOCK"
+      ]
     },
     "experiments": {
       "reactCompiler": true,
@@ -19,7 +27,7 @@
     "ios": {
       "icon": "./assets/expo.icon"
     },
-    "name": "Seeker Tracker Mobile",
+    "name": "Seeker Tracker",
     "orientation": "portrait",
     "plugins": [
       [
@@ -35,20 +43,49 @@
         {
           "android": {
             "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+            "imageWidth": 140
           },
-          "backgroundColor": "#208AEF"
+          "backgroundColor": "#031A17"
         }
       ],
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "color": "#00FF88",
+          "defaultChannel": "alerts"
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "SkrPulse",
+              "label": "SKR Pulse",
+              "description": "SKR price (CoinGecko) and the latest Seeker dApp launches",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/images/widget-preview.png",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
     ],
-    "scheme": "seeker-tracker-mobile",
+    "scheme": "seekertracker",
     "slug": "seeker-tracker-mobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"
-    }
+    },
+    "version": "1.0.0",
+    "backgroundColor": "#031A17",
+    "description": "Native Seeker Tracker: new Seeker dApp Store launches, SKR and Solana long-tail token data from CoinGecko, alerts, widget and wallet swaps."
   }
 }

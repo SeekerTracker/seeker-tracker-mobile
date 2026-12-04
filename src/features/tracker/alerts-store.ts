@@ -1,0 +1,60 @@
+import { createMMKV } from 'react-native-mmkv'
+
+export const storage = createMMKV({ id: 'seeker-tracker-alerts' })
+
+export interface AlertSettings {
+  newLaunches: boolean
+  skrMove: boolean
+  skrMovePct: number
+}
+
+export interface PriceAlert {
+  id: string
+  mint: string
+  symbol: string
+  metric: 'price' | 'liquidity'
+  direction: 'above' | 'below'
+  value: number
+  active: boolean
+  createdAt: string
+}
+
+const DEFAULT_SETTINGS: AlertSettings = { newLaunches: true, skrMove: true, skrMovePct: 5 }
+
+function read<T>(key: string, fallback: T): T {
+  const raw = storage.getString(key)
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+const write = (key: string, v: unknown) => storage.set(key, JSON.stringify(v))
+
+export const getSettings = () => ({ ...DEFAULT_SETTINGS, ...read<Partial<AlertSettings>>('settings', {}) })
+export const setSettings = (s: AlertSettings) => write('settings', s)
+export const getAlerts = () => read<PriceAlert[]>('alerts', [])
+export const setAlerts = (a: PriceAlert[]) => write('alerts', a)
+export function addAlert(a: Omit<PriceAlert, 'id' | 'active' | 'createdAt'>) {
+  const list = getAlerts()
+  list.unshift({ ...a, id: `${Date.now()}`, active: true, createdAt: new Date().toISOString() })
+  setAlerts(list)
+}
+export const removeAlert = (id: string) => setAlerts(getAlerts().filter((a) => a.id !== id))
+
+export const getSeenLaunches = () => read<string[]>('seenLaunches', [])
+export const setSeenLaunches = (p: string[]) => write('seenLaunches', p.slice(0, 300))
+export const getSkrBaseline = () => read<number | null>('skrBaseline', null)
+export const setSkrBaseline = (v: number) => write('skrBaseline', v)
+export const getLastCheck = () => read<string | null>('lastCheck', null)
+export const setLastCheck = (v: string) => write('lastCheck', v)
+
+export interface WidgetSnapshot {
+  skrPrice: number | null
+  skrChange: number | null
+  launches: string[]
+  updatedAt: string
+}
+export const getWidgetSnapshot = () => read<WidgetSnapshot | null>('widget', null)
+export const setWidgetSnapshot = (s: WidgetSnapshot) => write('widget', s)

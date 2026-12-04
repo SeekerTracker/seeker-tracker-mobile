@@ -35,7 +35,7 @@ interface StoredClusterState {
   clusters?: StoredCluster[]
 }
 
-const DEFAULT_CLUSTER_ID = 'solana:devnet' as SolanaClusterId
+const DEFAULT_CLUSTER_ID = 'solana:mainnet' as SolanaClusterId
 
 export const DEFAULT_CLUSTERS = [
   {
@@ -56,7 +56,8 @@ export const DEFAULT_CLUSTERS = [
   {
     id: 'solana:mainnet' as SolanaClusterId,
     label: 'Mainnet',
-    url: '',
+    // Allow-listed JSON-RPC proxy on the Seeker Tracker Mobile Worker (no provider key in the app)
+    url: 'https://seeker-tracker-mobile-api.gm-4e8.workers.dev/v1/rpc',
   },
 ] as const satisfies readonly Omit<AppCluster, 'isEnabled'>[]
 

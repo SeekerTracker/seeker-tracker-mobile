@@ -3,9 +3,9 @@ import { Account, type SignInPayload, type SolanaClusterId } from '@wallet-ui/re
 import * as Linking from 'expo-linking'
 import { WalletSignInSession } from '@/features/wallet/util/create-sign-in-session'
 
-export const APP_DOMAIN = 'seeker-tracker-mobile'
+export const APP_DOMAIN = 'seekertracker.com'
 export const APP_URI = Linking.createURL('/')
-export const EXPIRES_AT_SECONDS = 60
+export const EXPIRES_AT_SECONDS = 300
 
 export function createSignInPayload({
   account,

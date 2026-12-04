@@ -7,6 +7,7 @@ import { View } from 'react-native'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
+import { SeekerCard } from '@/features/tracker/screens/seeker-card'
 
 export function WalletFeatureConnected({
   account,
@@ -20,6 +21,7 @@ export function WalletFeatureConnected({
   return (
     <View className="gap-6">
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
+      <SeekerCard wallet={wallet} />
       <WalletFeatureBalance account={account} />
       <Link asChild href="./activity">
         <Button variant="outline">

@@ -1,11 +1,28 @@
 import '../global.css'
 
 import Ionicons from '@expo/vector-icons/Ionicons'
+import * as Notifications from 'expo-notifications'
+import { router } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
+import { useEffect } from 'react'
+import { Uniwind } from 'uniwind'
+
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { useTheme } from '@/features/shell/data-access/use-theme'
+import { registerAlertsTask } from '@/features/tracker/alerts-task'
+import { C } from '@/features/tracker/theme'
+
+Uniwind.setTheme('dark')
 
 export default function Layout() {
+  useEffect(() => {
+    void registerAlertsTask().catch(() => undefined)
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const url = response.notification.request.content.data?.url
+      if (typeof url === 'string') router.push(url as never)
+    })
+    return () => sub.remove()
+  }, [])
+
   return (
     <AppProviders>
       <AppTabs />
@@ -13,50 +30,31 @@ export default function Layout() {
   )
 }
 
-function AppTabs() {
-  const { backgroundColor, isDark, mutedColor, tintColor } = useTheme()
+type IconName = React.ComponentProps<typeof Ionicons>['name']
+const icon =
+  (on: IconName, off: IconName) =>
+  ({ color, focused, size }: { color: unknown; focused: boolean; size: number }) => (
+    <Ionicons color={color as string} name={focused ? on : off} size={size} />
+  )
 
+function AppTabs() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor },
-        tabBarActiveTintColor: tintColor,
+        sceneStyle: { backgroundColor: C.bg },
+        tabBarActiveTintColor: C.mint,
         tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: mutedColor,
-        tabBarStyle: {
-          backgroundColor,
-          borderTopColor: isDark ? '#1F2937' : '#E5E7EB',
-        },
+        tabBarInactiveTintColor: C.faint,
+        tabBarStyle: { backgroundColor: C.bgDeep, borderTopColor: C.border },
       }}
     >
-      <Tabs.Screen
-        name="(wallet)"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'wallet' : 'wallet-outline'} size={size} />
-          ),
-          title: 'Wallet',
-        }}
-      />
-      <Tabs.Screen
-        name="tools"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'construct' : 'construct-outline'} size={size} />
-          ),
-          title: 'Tools',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'settings' : 'settings-outline'} size={size} />
-          ),
-          title: 'Settings',
-        }}
-      />
+      <Tabs.Screen name="(pulse)" options={{ title: 'Pulse', tabBarIcon: icon('pulse', 'pulse-outline') }} />
+      <Tabs.Screen name="launches" options={{ title: 'New dApps', tabBarIcon: icon('rocket', 'rocket-outline') }} />
+      <Tabs.Screen name="markets" options={{ title: 'Markets', tabBarIcon: icon('stats-chart', 'stats-chart-outline') }} />
+      <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('wallet', 'wallet-outline') }} />
+      <Tabs.Screen name="settings" options={{ title: 'Alerts', tabBarIcon: icon('notifications', 'notifications-outline') }} />
+      <Tabs.Screen name="tools" options={{ href: null, title: 'Tools' }} />
     </Tabs>
   )
 }

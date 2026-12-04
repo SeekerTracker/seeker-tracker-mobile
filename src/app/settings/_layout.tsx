@@ -21,7 +21,7 @@ export default function SettingsLayout() {
               foregroundColor={foregroundColor}
               icon="settings-outline"
               tintColor={tintColor}
-              title="Settings"
+              title="Alerts & Settings"
             />
           ),
           title: 'Settings',
