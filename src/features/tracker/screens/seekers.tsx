@@ -162,7 +162,11 @@ export function SeekersScreen() {
       <H
         right={
           <T muted size={12}>
-            {ids.data?.total != null ? `${fmtNum(ids.data.total, 0)} IDs` : ''}
+            {ids.data?.total != null
+              ? query || ids.data.totalIds == null
+                ? `${fmtNum(ids.data.total, 0)} IDs`
+                : `${fmtNum(ids.data.total, 0)} listed · ${fmtNum(ids.data.totalIds, 0)} registered`
+              : ''}
           </T>
         }
       >

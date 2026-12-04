@@ -5,7 +5,7 @@ import { View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
 
-import { signInAndVerify } from '../messages'
+import { getSession, signInAndVerify } from '../messages'
 import { fmtNum, fmtUsd } from '../format'
 import { useSkr, useWalletSummary } from '../hooks'
 import { C } from '../theme'
@@ -24,6 +24,7 @@ export function SeekerCard() {
   const [error, setError] = useState<unknown>(null)
   const price = summary.data?.skrPriceUsd ?? skr.data?.token.priceUsd ?? null
   const sgt = verify?.seekerGenesisToken ?? summary.data?.seekerGenesisToken ?? null
+  const session = getSession(account.address.toString())
 
   async function signIn() {
     setVerifying(true)
@@ -74,11 +75,17 @@ export function SeekerCard() {
             : `Verification failed: ${verify.errors.join(', ')}`}
         </T>
       ) : null}
+      {!verify && session ? (
+        <T size={12} color={C.mint}>
+          {`Signed in with Solana · session active${session.sgt ? ' · Verified Seeker owner' : ''}`}
+        </T>
+      ) : null}
       {error ? <ErrorNote error={error} /> : null}
       <View style={{ gap: 8 }}>
         <Btn
-          title="Sign in with Solana & verify Seeker"
+          title={session || verify?.verified ? 'Sign in again' : 'Sign in with Solana & verify Seeker'}
           icon="shield-checkmark-outline"
+          variant={session || verify?.verified ? 'ghost' : undefined}
           loading={verifying}
           onPress={() => void signIn()}
         />

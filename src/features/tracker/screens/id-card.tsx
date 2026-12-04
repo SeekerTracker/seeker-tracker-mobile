@@ -69,7 +69,7 @@ export function SeekerIdCard({ data }: { data: IdCardData }) {
                 SKR held
               </T>
               <T bold size={18}>
-                {fmtNum(data.skrHeld, 0)}
+                {fmtNum(data.skrHeld, (data.skrHeld ?? 0) < 1000 ? 2 : 0)}
               </T>
             </View>
             <View>
