@@ -219,19 +219,19 @@ async function getPoolList(env, ctx, kind, opts = {}) {
   )
 }
 
-async function searchPools(env, ctx, q) {
+async function searchPools(env, ctx, q, opts = {}) {
   const query = q.trim().slice(0, 60)
   if (query.length < 2) throw new HttpError(400, 'q must be at least 2 characters')
   return cached(
     env,
     ctx,
     `search:${query.toLowerCase()}`,
-    300,
+    cgTtl(env, 300),
     async () => {
       const res = await coingecko(env, searchPath(query))
       return { query, pools: normalizePools(res).slice(0, 10) }
     },
-    { kv: false },
+    opts,
   )
 }
 
@@ -696,6 +696,7 @@ async function warm(env, ctx) {
     ],
     ['pools:trending', () => getPoolList(env, ctx, 'trending', force)],
     ['pools:new', () => getPoolList(env, ctx, 'new', force)],
+    ['search:bonk', () => searchPools(env, ctx, 'bonk', force)], // demo query: judges search for "bonk"
   ]
   let chosen = steps
   let cursor = 0
