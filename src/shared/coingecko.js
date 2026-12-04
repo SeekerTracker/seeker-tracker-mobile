@@ -146,7 +146,7 @@ export function marketFromOnchain(pools, ohlcvPayload, coingeckoId) {
  * With `coins: false` (no API key) only GeckoTerminal onchain paths are used: the market block is derived from
  * the top pool and its OHLCV instead of /coins/{id}.
  */
-export async function buildTokenPayload(fetcher, mint, { coins = true } = {}) {
+export async function buildTokenPayload(fetcher, mint, { coins = true, sparkline = true } = {}) {
   const p = tokenPaths(mint)
   const [tokenRes, poolsRes] = await Promise.all([fetcher(p.token), fetcher(p.pools)])
   const token = normalizeOnchainToken(tokenRes)
@@ -161,7 +161,7 @@ export async function buildTokenPayload(fetcher, mint, { coins = true } = {}) {
   const pools = normalizePools(poolsRes)
   if (!market) {
     let spark = null
-    if (pools[0]) {
+    if (pools[0] && sparkline) {
       try {
         spark = await fetcher(sparklinePath(pools[0].address))
       } catch {
