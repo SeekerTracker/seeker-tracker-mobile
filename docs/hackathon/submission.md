@@ -73,7 +73,7 @@ Worker serves its last good copy and the app calls the same public endpoint dire
 ## Built since 1 Dec 2026
 
 The repository's first commit is dated 5 Dec 2026. Everything in the app and its Worker API was built during the
-hackathon: releases v1.0.0 → v1.2.1, all tested on a physical Seeker. The seekertracker.com website and its data
+hackathon: releases v1.0.0 → v1.3.0, all tested on a physical Seeker. The seekertracker.com website and its data
 (dApp catalog, .skr index, activity scanner) existed before and are used as data sources.
 
 ## Links

@@ -43,6 +43,16 @@ on an emulator, use Solana Mobile's Fake Wallet (Mobile Wallet Adapter) instead.
 - [ ] Seekers → Messages shows the free quota (3/day per Genesis Token) and the inbox with .skr names.
       Sending is a real mainnet transaction (about 0.00005 SOL fee), so only send if you want to.
 
+**Seeker Tracker Pro (optional, costs 1,000 SKR)**
+
+- [ ] Wallet → Seeker Tracker Pro shows price (1,000 SKR), the pinned destination (sal.skr, 891jQv…WdfV), benefits and Restore.
+- [ ] Without Pro, any list's Export button shows a lock and "Unlock Pro, 1,000 SKR" and opens the Pro screen.
+- [ ] Tap "Unlock Pro, 1,000 SKR" → Confirm shows destination, amount and memo; your wallet asks for approval. Only approve if
+      you want to pay 1,000 SKR. After the payment finalizes the Worker verifies it and Pro turns on.
+- [ ] With Pro: Messages show "unlimited"; every Export button opens your mail app with a CSV attached.
+- [ ] Restore purchase on a wallet that already paid re-enables Pro.
+- [ ] Worker: `GET /v1/pro/config`, `GET /v1/pro/<wallet>`.
+
 **Not covered by our own testing**
 
 - A real Jupiter swap from "Buy SKR" (quote and transaction building only).
