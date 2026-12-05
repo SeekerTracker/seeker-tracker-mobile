@@ -22,9 +22,9 @@ Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a diff
 
 ### Emulator (v1.0.0, Android 15, Fake Wallet)
 
-| Pulse                                | Markets (SKR pools)                      | Wallet                                 | Swap                               |
-| ------------------------------------ | ---------------------------------------- | -------------------------------------- | ---------------------------------- |
-| ![Pulse](docs/screenshots/pulse.png) | ![Markets](docs/screenshots/markets.png) | ![Wallet](docs/screenshots/wallet.png) | ![Swap](docs/screenshots/swap.png) |
+| Pulse                                | Wallet                                 | Swap                               |
+| ------------------------------------ | -------------------------------------- | ---------------------------------- |
+| ![Pulse](docs/screenshots/pulse.png) | ![Wallet](docs/screenshots/wallet.png) | ![Swap](docs/screenshots/swap.png) |
 
 ## Built during the hackathon (from 1 Dec 2026)
 
@@ -36,14 +36,14 @@ Cloudflare Worker API, and everything listed below were built during it.
 
 ## What it does
 
-Six tabs:
+Five tabs:
 
 - **Pulse:** SKR price, 24h and 7d change, 7-day sparkline, market cap, liquidity and volume (CoinGecko), the newest
   Seeker dApp Store launches, and up to three SKR pools.
 - **New dApps:** the Seeker dApp Store catalog (via seekertracker.com), newest first, with search (including developer
   names), category chips (Top Picks first), a developer filter, and a detail page per app. CoinGecko pools that match
   the app's name are shown as unverified matches.
-- **Markets:** SKR pools, trending and new Solana pools, pool search, and token pages with price, a close-price chart
+- Token pages (opened from Pulse, the portfolio, or an alert — there is no Markets tab) show price, a close-price chart
   (15m, 1h or 1d), liquidity, volume, market cap, FDV, pools, and local price or liquidity alerts.
 - **Seekers:**
   - **Seeker ID lookup:** type a `.skr` name to see its owner (resolved onchain), rank, SOL and SKR balances, SKR
@@ -82,15 +82,14 @@ Also included:
 
 All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpoints use network `solana`. Without an API key only the GeckoTerminal public API (`api.geckoterminal.com/api/v2`) is used; the `/coins/{id}` endpoint is used only when a key is set.
 
-| Feature              | CoinGecko endpoint                                                                                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SKR / token header   | `/onchain/networks/solana/tokens/{mint}` and the pool list (24h change). 7-day change and sparkline come from the top pool's 4-hour OHLCV (`/ohlcv/hour?aggregate=4&limit=42`); with a key, `/coins/{id}` is used instead |
-| Token pools          | `/onchain/networks/solana/tokens/{mint}/pools`                                                                                                                                                                            |
-| Price chart          | `/onchain/networks/solana/pools/{pool}/ohlcv/{minute\|hour\|day}`                                                                                                                                                         |
-| Trending / new pools | `/onchain/networks/solana/trending_pools`, `/new_pools`                                                                                                                                                                   |
-| Pool search          | `/onchain/search/pools?network=solana`                                                                                                                                                                                    |
-| Portfolio pricing    | `/onchain/networks/solana/tokens/multi/{mints}` (30 per call)                                                                                                                                                             |
-| Widget               | the token payload above (Worker), falling back to `/onchain/networks/solana/tokens/{SKR}/pools` from the phone                                                                                                            |
+| Feature            | CoinGecko endpoint                                                                                                                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SKR / token header | `/onchain/networks/solana/tokens/{mint}` and the pool list (24h change). 7-day change and sparkline come from the top pool's 4-hour OHLCV (`/ohlcv/hour?aggregate=4&limit=42`); with a key, `/coins/{id}` is used instead |
+| Token pools        | `/onchain/networks/solana/tokens/{mint}/pools`                                                                                                                                                                            |
+| Price chart        | `/onchain/networks/solana/pools/{pool}/ohlcv/{minute\|hour\|day}`                                                                                                                                                         |
+| Pool search        | `/onchain/search/pools?network=solana` (unverified matches on a dApp's detail page)                                                                                                                                       |
+| Portfolio pricing  | `/onchain/networks/solana/tokens/multi/{mints}` (30 per call)                                                                                                                                                             |
+| Widget             | the token payload above (Worker), falling back to `/onchain/networks/solana/tokens/{SKR}/pools` from the phone                                                                                                            |
 
 - **Normal path:** the app calls the Seeker Tracker Mobile API (a Cloudflare Worker in `worker/`), which caches
   responses in Workers KV and serves the last good value marked `stale` if the upstream errors.

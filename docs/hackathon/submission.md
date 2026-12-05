@@ -20,8 +20,8 @@ small-cap Solana tokens from their phone.
 
 - **Pulse:** SKR price, chart, market cap, liquidity, 24h volume and 7d change, plus a feed of new dApp Store launches.
 - **New dApps:** the dApp Store catalog tracked by seekertracker.com, newest first, with categories (Top Picks first), a developer filter, and app details.
-- **Markets:** every pool trading SKR, Solana trending pools, new pools and token search. Token pages show
-  OHLCV candles (15m/1h/1d) for the top pool, liquidity, volume, market cap and FDV.
+- Token pages (from Pulse, the portfolio, or an alert) show a close-price chart (15m/1h/1d) for the top pool,
+  liquidity, volume, market cap and FDV.
 - **Alerts:** token price or liquidity alerts, SKR ±3/5/10/20% move alerts and new-launch alerts, as notifications from a
   background task (about every 15 minutes) or on demand.
 - **Home-screen widget:** "SKR Pulse" shows the SKR price, 24h change and the newest dApps.
@@ -42,7 +42,7 @@ uses `/coins/{id}`; keyless, 7-day change and the sparkline are derived from poo
 
 - `/onchain/networks/solana/tokens/{mint}` and `/tokens/{mint}/pools`: token pages and SKR.
 - `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}`: charts.
-- `/onchain/networks/solana/trending_pools` and `/new_pools`, plus `/onchain/search/pools`: Markets.
+- `/onchain/search/pools`: unverified token matches on a dApp detail page.
 - `/onchain/networks/solana/tokens/multi/{mints}`: portfolio pricing (up to 30 mints per call).
 
 A Cloudflare Worker calls CoinGecko, so no API key ships in the APK. It keeps a KV cache with a last-good fallback.
