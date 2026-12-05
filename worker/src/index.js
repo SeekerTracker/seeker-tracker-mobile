@@ -28,6 +28,7 @@ import {
 } from '../../src/shared/coingecko.js'
 import { address as toAddress, createSolanaRpc, getAddressEncoder } from '@solana/kit'
 import { createSeeker } from './seeker.js'
+import { createPro } from './pro.js'
 
 const APP_DOMAIN = 'seekertracker.com'
 const JUPITER = 'https://lite-api.jup.ag/swap/v1'
@@ -383,7 +384,7 @@ async function getLaunches(env, ctx, { limit = 40, q = '', category = '', publis
     categories,
     categoryCounts,
     publishers,
-    apps: apps.slice(0, Math.min(Math.max(Number(limit) || 40, 1), 200)),
+    apps: apps.slice(0, Math.min(Math.max(Number(limit) || 40, 1), 2000)),
     source: 'https://seekertracker.com/dapps',
   }
 }
@@ -568,7 +569,8 @@ async function swapTransaction(request) {
 
 /* ------------------------------------------------------------------ seeker */
 
-const seeker = createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress })
+const pro = createPro({ HttpError, rpcCall, assertAddress })
+const seeker = createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress, isPro: pro.isPro })
 
 /* ----------------------------------------------------------------- router */
 
@@ -627,6 +629,10 @@ async function route(request, env, ctx) {
         'GET /v1/messages/quota',
         'POST /v1/messages/claim',
         'GET /v1/messages/inbox/:address',
+        'GET /v1/pro/config',
+        'GET /v1/pro/:address',
+        'POST /v1/pro/verify {signature}',
+        'POST /v1/pro/restore {address}',
       ],
     })
   }
@@ -706,6 +712,9 @@ async function route(request, env, ctx) {
     if (path === '/v1/auth/verify') return json(await verifySignIn(env, ctx, request))
     if (path === '/v1/swap/tx') return json(await swapTransaction(request))
   }
+
+  const proResult = await pro.route(request, env, ctx, path)
+  if (proResult !== undefined) return json(proResult)
 
   const seekerResult = await seeker.route(request, env, ctx, path, url)
   if (seekerResult !== undefined) return json(seekerResult)

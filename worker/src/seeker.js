@@ -54,7 +54,7 @@ function fromB64url(s) {
   return b64ToBytes(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4))
 }
 
-export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress }) {
+export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress, isPro }) {
   /* ------------------------------------------------------------ seeker.com */
   async function st(env, path, timeoutMs = 15000) {
     const res = await fetch(`${env.SEEKER_TRACKER_API}${path}`, {
@@ -425,6 +425,20 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
   }
 
   async function quotaFor(env, addr) {
+    if (isPro && (await isPro(env, addr))) {
+      return {
+        address: addr,
+        pro: true,
+        day: utcDay(),
+        resetsAt: new Date(Date.parse(utcDay()) + 86400000).toISOString(),
+        seekerGenesisTokens: [],
+        freePerSgtPerDay: FREE_MESSAGES_PER_SGT_PER_DAY,
+        freeLeft: 0,
+        tracker: { mint: TRACKER_MINT, balance: 0, required: TRACKER_MIN_TO_MESSAGE, eligible: false },
+        canSend: true,
+        rule: 'Seeker Tracker Pro: unlimited messages. The daily free limit and the $TRACKER requirement do not apply.',
+      }
+    }
     const rpc = createSolanaRpc(rpcUrl(env))
     const [sgts, tracker] = await Promise.all([getSeekerGenesisTokens(rpc, toAddress(addr)), trackerBalance(env, addr)])
     const day = utcDay()
@@ -463,6 +477,8 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
       recipientName = r.name
     } else recipient = assertAddress(to)
     if (recipient === addr) throw new HttpError(400, 'You cannot message yourself')
+    if (isPro && (await isPro(env, addr)))
+      return { allowed: true, via: 'pro', freeLeft: 0, recipient, recipientName, memoTag: MEMO_TAG }
     const q = await quotaFor(env, addr)
     const sgt = q.seekerGenesisTokens.find((t) => t.left > 0)
     if (sgt && env.CACHE) {
@@ -505,12 +521,14 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
         const txs = []
         for (let i = 0; i < candidates.length; i += 10) {
           const chunk = await Promise.all(
-            candidates.slice(i, i + 10).map((s) =>
-              rpcCall(env, 'getTransaction', [
-                s.signature,
-                { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
-              ]).catch(() => null),
-            ),
+            candidates
+              .slice(i, i + 10)
+              .map((s) =>
+                rpcCall(env, 'getTransaction', [
+                  s.signature,
+                  { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
+                ]).catch(() => null),
+              ),
           )
           txs.push(...chunk)
         }
@@ -534,7 +552,8 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
           const ixs = tx?.transaction?.message?.instructions || []
           const memoIx = memoOf(tx) || ixs.find((ix) => ix.program === 'spl-memo')
           const transfer = ixs.find((ix) => ix.program === 'system' && ix.parsed?.type === 'transfer')
-          const text = typeof memoIx?.parsed === 'string' ? memoIx.parsed : String(s.memo || '').replace(/^\[\d+\]\s*/, '')
+          const text =
+            typeof memoIx?.parsed === 'string' ? memoIx.parsed : String(s.memo || '').replace(/^\[\d+\]\s*/, '')
           messages.push({
             signature: s.signature,
             from,
@@ -558,7 +577,13 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
           x.fromName = (x.from && names.get(x.from)) || null
           x.toName = (x.to && names.get(x.to)) || null
         }
-        return { address: addr, messages, scanned: sigs.length, parsed: candidates.length, updatedAt: new Date().toISOString() }
+        return {
+          address: addr,
+          messages,
+          scanned: sigs.length,
+          parsed: candidates.length,
+          updatedAt: new Date().toISOString(),
+        }
       },
       { kv: false },
     )
