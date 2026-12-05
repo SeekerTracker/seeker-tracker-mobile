@@ -23,6 +23,8 @@ import type {
   NetworkStats,
   Pool,
   PricedToken,
+  ProConfig,
+  ProStatus,
   SeekerDirectory,
   SeekerIdProfile,
   StakeOverview,
@@ -195,6 +197,12 @@ export const api = {
       headers: { authorization: `Bearer ${session}` },
       body: JSON.stringify({ to }),
     }),
+  proConfig: () => request<ProConfig>('/v1/pro/config'),
+  proStatus: (address: string) => request<ProStatus>(`/v1/pro/${address}`),
+  proVerify: (signature: string) =>
+    request<ProStatus>('/v1/pro/verify', { method: 'POST', body: JSON.stringify({ signature }) }),
+  proRestore: (address: string) =>
+    request<ProStatus>('/v1/pro/restore', { method: 'POST', body: JSON.stringify({ address }) }),
   inbox: (address: string) => request<{ messages: InboxMessage[] }>(`/v1/messages/inbox/${address}`),
   swapTx: (quoteResponse: unknown, userPublicKey: string) =>
     request<{ swapTransaction: string; lastValidBlockHeight: number }>('/v1/swap/tx', {

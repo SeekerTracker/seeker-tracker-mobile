@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react'
 import { FlatList, Modal, Pressable, ScrollView, TextInput, View } from 'react-native'
 
 import { fmtNum } from '../format'
+import { api } from '../api'
 import { useLaunches } from '../hooks'
+import { ExportButton } from '../pro-ui'
 import { C } from '../theme'
 import type { PublisherCount } from '../types'
 import { Btn, Chip, ErrorNote, Loading, Row, Screen, T } from '../ui'
@@ -184,6 +186,43 @@ export function LaunchesScreen() {
             : ''}
         {' · newest first · from seekertracker.com/dapps'}
       </T>
+      <ExportButton
+        name={publisher ? 'dapps-by-developer' : category ? 'dapps-category' : q.trim() ? 'dapps-search' : 'dapps'}
+        subject={`Seeker Tracker dApps${publisher ? ` by ${publisher}` : ''}${category ? ` · ${category}` : ''}${q.trim() ? ` · "${q.trim()}"` : ''}`}
+        load={async () => {
+          const r = await api.launches({ q: q.trim(), category, publisher, limit: 2000 })
+          return {
+            columns: [
+              'name',
+              'package',
+              'category',
+              'developer',
+              'rating',
+              'reviews',
+              'version',
+              'first_seen',
+              'updated_on',
+              'website',
+              'twitter',
+              'url',
+            ],
+            rows: r.apps.map((a) => [
+              a.name,
+              a.package,
+              a.category,
+              a.publisher,
+              a.rating,
+              a.reviews,
+              a.version,
+              a.firstSeenAt,
+              a.updatedOn,
+              a.website,
+              a.twitter,
+              a.url,
+            ]),
+          }
+        }}
+      />
       {query.isLoading ? <Loading /> : null}
       {query.error ? <ErrorNote error={query.error} onRetry={() => query.refetch()} /> : null}
       <View style={{ gap: 10 }}>

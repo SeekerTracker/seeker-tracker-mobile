@@ -11,6 +11,7 @@ import { fmtNum, short, timeAgo } from '../format'
 import { useInbox } from '../hooks'
 import { buildMemoTransaction, getSession, MAX_MESSAGE_CHARS, signInAndVerify } from '../messages'
 import { C } from '../theme'
+import { ExportButton } from '../pro-ui'
 import { Btn, Card, ErrorNote, H, Loading, Row, Screen, T } from '../ui'
 
 const inputStyle = { color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 12, padding: 12 }
@@ -105,11 +106,13 @@ export function MessagesScreen() {
         {session ? (
           quota ? (
             <T size={12} color={quota.canSend ? C.teal : C.warn}>
-              {quota.seekerGenesisTokens.length
-                ? `${quota.freeLeft} free left today (${quota.freePerSgtPerDay}/day per Genesis Token, resets 00:00 UTC). `
-                : 'No Seeker Genesis Token in this wallet. '}
-              $TRACKER: {fmtNum(quota.tracker.balance, 0)} / {fmtNum(quota.tracker.required, 0)}
-              {quota.tracker.eligible ? ' ✓' : ''}
+              {quota.pro
+                ? '✓ Seeker Tracker Pro: unlimited messages, no daily limit and no $TRACKER needed.'
+                : quota.seekerGenesisTokens.length
+                  ? `${quota.freeLeft} free left today (${quota.freePerSgtPerDay}/day per Genesis Token, resets 00:00 UTC). `
+                  : 'No Seeker Genesis Token in this wallet. '}
+              {quota.pro ? '' : `$TRACKER: ${fmtNum(quota.tracker.balance, 0)} / ${fmtNum(quota.tracker.required, 0)}`}
+              {!quota.pro && quota.tracker.eligible ? ' ✓' : ''}
             </T>
           ) : (
             <Loading />
@@ -162,6 +165,23 @@ export function MessagesScreen() {
         {error ? <ErrorNote error={error} /> : null}
       </Card>
       <H>Inbox</H>
+      <ExportButton
+        name="messages"
+        subject="Seeker Tracker messages (inbox and sent)"
+        load={async () => ({
+          columns: ['direction', 'time_utc', 'from', 'from_name', 'to', 'to_name', 'text', 'signature'],
+          rows: (inbox.data?.messages ?? []).map((m) => [
+            m.direction,
+            m.blockTime,
+            m.from,
+            m.fromName,
+            m.to,
+            m.toName,
+            m.text,
+            m.signature,
+          ]),
+        })}
+      />
       {inbox.isLoading ? <Loading /> : null}
       {inbox.error ? <ErrorNote error={inbox.error} onRetry={() => inbox.refetch()} /> : null}
       {inbox.data && inbox.data.messages.length === 0 ? (

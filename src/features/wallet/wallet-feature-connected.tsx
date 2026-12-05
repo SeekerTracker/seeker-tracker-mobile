@@ -5,6 +5,7 @@ import { View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { MyStakeCard, MySeekerIdCard, PortfolioCard } from '@/features/tracker/screens/portfolio'
+import { ProCard } from '@/features/tracker/screens/pro'
 import { SeekerCard } from '@/features/tracker/screens/seeker-card'
 import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
@@ -21,6 +22,7 @@ export function WalletFeatureConnected() {
     <View className="gap-6">
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
       <SeekerCard />
+      <ProCard />
       <PortfolioCard address={address} />
       <MyStakeCard address={address} />
       <MySeekerIdCard address={address} />

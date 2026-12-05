@@ -211,12 +211,13 @@ export interface MessageQuota {
   freeLeft: number
   tracker: { mint: string; balance: number; required: number; eligible: boolean }
   canSend: boolean
+  pro?: boolean
   rule: string
 }
 
 export interface MessageClaim {
   allowed: boolean
-  via: 'free' | 'tracker'
+  via: 'free' | 'tracker' | 'pro'
   freeLeft: number
   recipient: string
   recipientName: string | null
@@ -232,4 +233,28 @@ export interface InboxMessage {
   toName?: string | null
   text: string
   blockTime: string | null
+}
+
+export interface ProConfig {
+  price: number
+  priceBaseUnits: string
+  mint: string
+  decimals: number
+  destination: string | null
+  destinationName: string
+  reference: string | null
+  memoPrefix: string
+  pinned: boolean
+  note: string
+}
+
+export interface ProStatus {
+  address: string
+  pro: boolean
+  since?: string
+  signature?: string
+  amountSkr?: number
+  restored?: boolean
+  scanned?: number
+  candidates?: number
 }

@@ -29,6 +29,7 @@ export default function WalletLayout() {
           title: 'Wallet',
         }}
       />
+      <Stack.Screen name="pro" options={{ title: 'Seeker Tracker Pro' }} />
       <Stack.Screen
         name="activity"
         options={{

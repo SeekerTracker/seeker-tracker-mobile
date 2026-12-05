@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { fmtNum, fmtUsd, short } from '../format'
 import { useIdsByOwner, usePortfolio, useUserStake, useWalletSummary } from '../hooks'
 import { C } from '../theme'
+import { ExportButton } from '../pro-ui'
 import { Avatar, Btn, Card, CoinGeckoAttribution, ErrorNote, Loading, Row, Stat, T } from '../ui'
 import { SeekerIdCard } from './id-card'
 
@@ -46,6 +47,14 @@ export function PortfolioCard({ address }: { address: string }) {
       {d.rows.length > 8 ? (
         <Btn variant="ghost" title={all ? 'Show top 8' : `Show all ${d.rows.length}`} onPress={() => setAll(!all)} />
       ) : null}
+      <ExportButton
+        name="portfolio"
+        subject="Seeker Tracker wallet portfolio"
+        load={async () => ({
+          columns: ['wallet', 'symbol', 'mint', 'amount', 'price_usd', 'value_usd'],
+          rows: d.rows.map((r) => [address, r.symbol, r.mint, r.amount, r.priceUsd, r.valueUsd]),
+        })}
+      />
       <CoinGeckoAttribution />
     </Card>
   )
@@ -71,6 +80,30 @@ export function MyStakeCard({ address }: { address: string }) {
           <Stat label="Unstaking" value={`${fmtNum(d.unstaking, 2)} SKR`} />
         </Row>
       )}
+      <ExportButton
+        name="my-skr-stake"
+        subject="Seeker Tracker SKR stake and rewards"
+        load={async () => ({
+          columns: [
+            'wallet',
+            'position_account',
+            'guardian_pool',
+            'staked_skr',
+            'unstaking_skr',
+            'unstake_at',
+            'total_rewards_skr',
+          ],
+          rows: d.positions.map((p) => [
+            address,
+            p.account,
+            p.guardianPool,
+            p.staked,
+            p.unstaking,
+            p.unstakeAt ? new Date(p.unstakeAt * 1000).toISOString() : '',
+            d.rewards,
+          ]),
+        })}
+      />
       <T muted size={11}>
         Read onchain from your UserStake accounts in the SKR staking program.
       </T>

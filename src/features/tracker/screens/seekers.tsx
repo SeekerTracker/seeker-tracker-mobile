@@ -5,6 +5,8 @@ import { Linking, TextInput, View } from 'react-native'
 import { daysSince, fmtNum, short, timeAgo } from '../format'
 import { useNetwork, useSeekerIds, useStakeOverview } from '../hooks'
 import { C } from '../theme'
+import { ExportButton } from '../pro-ui'
+import { api } from '../api'
 import { Btn, Card, Chip, ErrorNote, H, Loading, Row, Screen, Sparkline, Stat, T } from '../ui'
 
 const asOf = (iso: string | null | undefined) =>
@@ -152,6 +154,14 @@ export function StakingCard() {
           onPress={() => setShowAll(!showAll)}
         />
       ) : null}
+      <ExportButton
+        name="skr-staking-guardians"
+        subject="Seeker Tracker SKR staking: guardians"
+        load={async () => ({
+          columns: ['guardian', 'pool', 'staked_skr', 'commission_pct', 'active'],
+          rows: d.guardians.map((g) => [g.guardian, g.pool, g.staked / 1e6, g.commissionPct, g.active]),
+        })}
+      />
       <T muted size={11}>
         Read onchain from the SKR staking program · updated {timeAgo(d.updatedAt)}
       </T>
@@ -249,6 +259,23 @@ export function SeekersScreen() {
           />
         ))}
       </Row>
+      <ExportButton
+        name={query ? `seeker-ids-${query}` : 'seeker-ids'}
+        subject={query ? `Seeker Tracker Seeker IDs matching "${query}"` : 'Seeker Tracker Seeker ID directory'}
+        load={async () => {
+          // Up to 1,000 rows of the current search/sort (20 pages of 50).
+          const first = await api.seekerIds({ query, page: 1, pageSize: 50, sortBy })
+          const pages = Math.min(first.totalPages ?? 1, 20)
+          const rest = await Promise.all(
+            Array.from({ length: pages - 1 }, (_, i) => api.seekerIds({ query, page: i + 2, pageSize: 50, sortBy })),
+          )
+          const all = [first, ...rest].flatMap((p) => p.ids)
+          return {
+            columns: ['name', 'owner', 'rank', 'created_at'],
+            rows: all.map((r) => [r.name, r.owner, r.rank, r.createdAt]),
+          }
+        }}
+      />
       {ids.isLoading ? <Loading /> : null}
       {ids.error ? <ErrorNote error={ids.error} onRetry={() => ids.refetch()} /> : null}
       {ids.data?.ids.map((r) => (
