@@ -33,6 +33,12 @@ small-cap Solana tokens from their phone.
 - **Onchain messages:** a 0-SOL transfer plus a memo tagged `[seekertracker]`, sent to a .skr name. Each Genesis
   Token gets 3 free messages per UTC day; after that the app and its API require 100,000 $TRACKER. There's an inbox
   with .skr names resolved.
+- **Seeker Tracker Pro:** a one-time 1,000 SKR payment (SPL transfer to the pinned sal.skr owner wallet, with a
+  `seekertracker-pro:<wallet>` memo) unlocks unlimited messages (replacing the 3-a-day and 100,000 $TRACKER gates) and CSV
+  export to email for every list. The Worker verifies the finalized transaction onchain (payer, amount, destination,
+  memo, one redemption per signature) and stores Pro per wallet; Restore rescans wallet history. The destination is
+  pinned in config, not re-resolved. Verifier tested with unit tests and real mainnet transfers; a real 1,000 SKR
+  payment is not yet tested.
 - **Buy SKR:** Jupiter quote and swap signed in the connected wallet. Not yet tested with a real mainnet swap.
 
 ## How CoinGecko is used
@@ -67,7 +73,7 @@ Worker serves its last good copy and the app calls the same public endpoint dire
 ## Built since 1 Dec 2026
 
 The repository's first commit is dated 5 Dec 2026. Everything in the app and its Worker API was built during the
-hackathon: releases v1.0.0 → v1.2.1, all tested on a physical Seeker. The seekertracker.com website and its data
+hackathon: releases v1.0.0 → v1.3.0, all tested on a physical Seeker. The seekertracker.com website and its data
 (dApp catalog, .skr index, activity scanner) existed before and are used as data sources.
 
 ## Links

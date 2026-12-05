@@ -4,7 +4,7 @@
 app (Expo / React Native, package `com.seekertracker.mobile`) for Solana Seeker owners. It uses the data behind
 [seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API (GeckoTerminal)**.
 
-**Download the APK:** [latest release (v1.2.2)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
+**Download the APK:** [latest release (v1.3.0)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
 Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a different key.
 
 **Hackathon pack:** [demo script and shot list](docs/hackathon/demo-script.md) ·
@@ -73,6 +73,24 @@ Also included:
     3 free messages per Seeker Genesis Token per UTC day. After that the sender must hold at least 100,000
     $TRACKER (mint `ehipS3kn9GUSnEMgtB9RxCNBVfH5gTNRVxNtqFTBAGS`).
   - Memos are public, and any other wallet can send a memo directly. The gate only applies inside Seeker Tracker.
+- **Seeker Tracker Pro (one-time 1,000 SKR).** Wallet → Seeker Tracker Pro. Pay 1,000 SKR once (an SPL `transferChecked`
+  of the SKR mint) to the wallet that owned `sal.skr` when Pro was built (`891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV`,
+  resolved once through `/v1/id/sal` and **pinned in the Worker config**, never re-resolved at payment time, so a domain
+  transfer can't redirect funds). The phone builds the transfer, shows the destination, amount and memo, and your wallet
+  (Seeker Connect / MWA) signs it. The memo is `seekertracker-pro:<your wallet>`.
+  - **Verification:** `POST /v1/pro/verify {signature}` accepts a payment only if the transaction is _finalized_,
+    succeeded, was signed by the paying wallet, moved >= 1,000 SKR from that wallet to the pinned destination (read from
+    the transaction's token balances), and has the memo. Each signature redeems once; Pro status is stored per wallet in
+    Workers KV (`GET /v1/pro/:address`). **Restore** (`POST /v1/pro/restore {address}`) rescans the wallet's history for a
+    qualifying payment, so a reinstall doesn't lose Pro.
+  - **Pro unlocks:** unlimited messages (the Worker skips the 3-a-day Genesis limit and the 100,000 $TRACKER gate for Pro
+    wallets) and **Export to email**: every list (messages, portfolio, Seeker IDs and search results, dApps including
+    developer-filtered results, SKR staking guardians and your stake/rewards) is written to a local CSV and opened in the
+    phone's mail app with the file attached and a prefilled subject (no server-side email). Non-Pro users see a lock with
+    "Unlock Pro, 1,000 SKR".
+  - **Tested:** verifier logic is unit-tested (`node --test worker/test/pro.test.js`) and was run against real mainnet
+    SKR transfers to the pinned wallet. The on-device flow was tested up to the wallet approval prompt. A real 1,000 SKR
+    payment has not been made by the developer (needs the owner's approval on the phone).
 - **Jupiter swap:** SOL to any token, signed via Seeker Connect or MWA.
 - **Local notifications** for new dApp launches and alerts, plus a **background check** every 15 minutes (Android
   WorkManager via `expo-background-task`).
