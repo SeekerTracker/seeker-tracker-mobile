@@ -1,3 +1,6 @@
-import { MarketsScreen } from '@/features/tracker/screens/markets'
+import { Redirect } from 'expo-router'
 
-export default MarketsScreen
+/** The Markets tab was removed in v1.2.2; token and swap routes remain. */
+export default function MarketsIndex() {
+  return <Redirect href="/(pulse)" />
+}

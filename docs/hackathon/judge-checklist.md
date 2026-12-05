@@ -14,7 +14,7 @@ on an emulator, use Solana Mobile's Fake Wallet (Mobile Wallet Adapter) instead.
 **CoinGecko data (no wallet needed)**
 
 - [ ] Pulse shows the SKR price, chart, market cap, liquidity, volume and "Data provided by CoinGecko" and "On-chain data powered by GeckoTerminal".
-- [ ] Markets → SKR pools / Trending on Solana / New pools all load; search finds a token (e.g. "bonk").
+- [ ] Pulse shows SKR pools; Details opens the SKR token page; the 15m / 1h / 1d chart switches.
 - [ ] A token page shows candles; 15m, 1h and 1d switch.
 - [ ] API health and cache freshness: https://seeker-tracker-mobile-api.gm-4e8.workers.dev/v1/health
       (`coingeckoSource` is `public` and `upstream` is `geckoterminal-public` until a key is set; some items may show `stale` or

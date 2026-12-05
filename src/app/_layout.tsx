@@ -51,10 +51,8 @@ function AppTabs() {
     >
       <Tabs.Screen name="(pulse)" options={{ title: 'Pulse', tabBarIcon: icon('pulse', 'pulse-outline') }} />
       <Tabs.Screen name="launches" options={{ title: 'New dApps', tabBarIcon: icon('rocket', 'rocket-outline') }} />
-      <Tabs.Screen
-        name="markets"
-        options={{ title: 'Markets', tabBarIcon: icon('stats-chart', 'stats-chart-outline') }}
-      />
+      {/* Token and swap routes stay under /markets (Pulse, portfolio, alerts, Buy SKR) but the Markets tab is gone. */}
+      <Tabs.Screen name="markets" options={{ href: null, title: 'Token' }} />
       <Tabs.Screen name="seekers" options={{ title: 'Seekers', tabBarIcon: icon('people', 'people-outline') }} />
       <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('wallet', 'wallet-outline') }} />
       <Tabs.Screen
