@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams } from 'expo-router'
-import { Linking, View } from 'react-native'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { Linking, Pressable, View } from 'react-native'
 
 import { timeAgo } from '../format'
 import { useLaunch, useSearchPools } from '../hooks'
@@ -8,6 +8,7 @@ import { C } from '../theme'
 import { Avatar, Btn, Card, CoinGeckoAttribution, ErrorNote, H, Loading, Row, Screen, T } from '../ui'
 
 export function LaunchDetailScreen() {
+  const router = useRouter()
   const { pkg } = useLocalSearchParams<{ pkg: string }>()
   const q = useLaunch(pkg)
   const app = q.data?.app
@@ -42,9 +43,25 @@ export function LaunchDetailScreen() {
           />
           <Card>
             <T>{app.description}</T>
-            <T muted size={12}>
-              By {app.publisher ?? 'unknown'} · first seen {timeAgo(app.firstSeenAt)}
-            </T>
+            {app.publisher ? (
+              <Pressable
+                onPress={() =>
+                  router.navigate({ pathname: '/launches', params: { publisher: app.publisher! } } as never)
+                }
+              >
+                <T muted size={12}>
+                  By{' '}
+                  <T size={12} color={C.mint}>
+                    {app.publisher}
+                  </T>
+                  {' · '}first seen {timeAgo(app.firstSeenAt)}
+                </T>
+              </Pressable>
+            ) : (
+              <T muted size={12}>
+                First seen {timeAgo(app.firstSeenAt)}
+              </T>
+            )}
           </Card>
           <Row gap={10} style={{ flexWrap: 'wrap' }}>
             {app.website ? (

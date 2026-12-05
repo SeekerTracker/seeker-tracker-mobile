@@ -348,23 +348,41 @@ async function getCatalog(env, ctx, opts = {}) {
   )
 }
 
-async function getLaunches(env, ctx, { limit = 40, q = '', category = '' } = {}) {
+/** Catalog category name from seekertracker.com/api/dappstore (`unit.node.category.name`). */
+const TOP_PICKS = 'top picks'
+
+function pinTopPicks(names) {
+  const pinned = []
+  const rest = []
+  for (const n of names) ((n || '').toLowerCase() === TOP_PICKS ? pinned : rest).push(n)
+  rest.sort((a, b) => a.localeCompare(b))
+  return [...pinned, ...rest]
+}
+
+async function getLaunches(env, ctx, { limit = 40, q = '', category = '', publisher = '' } = {}) {
   const catalog = await getCatalog(env, ctx)
   let apps = catalog.apps
   if (category) apps = apps.filter((a) => (a.category || '').toLowerCase() === category.toLowerCase())
+  if (publisher) apps = apps.filter((a) => (a.publisher || '').toLowerCase() === publisher.toLowerCase())
   if (q) {
     const needle = q.toLowerCase()
     apps = apps.filter((a) => `${a.name} ${a.subtitle} ${a.publisher} ${a.package}`.toLowerCase().includes(needle))
   }
-  const categories = [...new Set(catalog.apps.map((a) => a.category).filter(Boolean))].sort()
+  const categories = pinTopPicks([...new Set(catalog.apps.map((a) => a.category).filter(Boolean))])
   const categoryCounts = {}
   for (const a of catalog.apps) if (a.category) categoryCounts[a.category] = (categoryCounts[a.category] || 0) + 1
+  const publisherCounts = {}
+  for (const a of catalog.apps) if (a.publisher) publisherCounts[a.publisher] = (publisherCounts[a.publisher] || 0) + 1
+  const publishers = Object.entries(publisherCounts)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }))
   return {
     total: catalog.total,
     matched: apps.length,
     lastSyncAt: catalog.lastSyncAt,
     categories,
     categoryCounts,
+    publishers,
     apps: apps.slice(0, Math.min(Math.max(Number(limit) || 40, 1), 200)),
     source: 'https://seekertracker.com/dapps',
   }
@@ -590,7 +608,7 @@ async function route(request, env, ctx) {
         'GET /v1/pools/trending',
         'GET /v1/pools/new',
         'GET /v1/search?q=',
-        'GET /v1/launches?limit=&q=&category=',
+        'GET /v1/launches?limit=&q=&category=&publisher=',
         'GET /v1/launches/:package',
         'GET /v1/widget',
         'GET /v1/wallet/:address',
@@ -632,6 +650,7 @@ async function route(request, env, ctx) {
           limit: url.searchParams.get('limit'),
           q: url.searchParams.get('q') || '',
           category: url.searchParams.get('category') || '',
+          publisher: url.searchParams.get('publisher') || '',
         }),
       )
     }

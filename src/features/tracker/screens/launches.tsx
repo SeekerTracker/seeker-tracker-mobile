@@ -1,22 +1,127 @@
-import { useState } from 'react'
-import { ScrollView, TextInput, View } from 'react-native'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useMemo, useState } from 'react'
+import { FlatList, Modal, Pressable, ScrollView, TextInput, View } from 'react-native'
 
 import { fmtNum } from '../format'
 import { useLaunches } from '../hooks'
 import { C } from '../theme'
-import { Chip, ErrorNote, Loading, Screen, T } from '../ui'
+import type { PublisherCount } from '../types'
+import { Btn, Chip, ErrorNote, Loading, Row, Screen, T } from '../ui'
 import { LaunchCard } from './launch-card'
 
+const pinTopPicks = (cats: string[]) => {
+  const pinned = cats.filter((c) => c.toLowerCase() === 'top picks')
+  const rest = cats.filter((c) => c.toLowerCase() !== 'top picks')
+  return [...pinned, ...rest]
+}
+
+function PublisherPicker({
+  visible,
+  publishers,
+  selected,
+  onSelect,
+  onClose,
+}: {
+  visible: boolean
+  publishers: PublisherCount[]
+  selected: string
+  onSelect: (name: string) => void
+  onClose: () => void
+}) {
+  const [needle, setNeedle] = useState('')
+  const list = useMemo(() => {
+    const q = needle.trim().toLowerCase()
+    return q ? publishers.filter((p) => p.name.toLowerCase().includes(q)) : publishers
+  }, [publishers, needle])
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.bg, paddingHorizontal: 16, paddingTop: 20, gap: 12 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T bold size={18}>
+            Developers
+          </T>
+          <Btn title="Close" variant="ghost" onPress={onClose} />
+        </Row>
+        <TextInput
+          value={needle}
+          onChangeText={setNeedle}
+          placeholder="Search developers"
+          placeholderTextColor={C.faint}
+          autoCorrect={false}
+          style={{
+            backgroundColor: C.card,
+            borderColor: C.border,
+            borderWidth: 1,
+            borderRadius: 14,
+            color: C.text,
+            paddingHorizontal: 14,
+            paddingVertical: 11,
+            fontSize: 15,
+          }}
+        />
+        <T muted size={12}>
+          {fmtNum(list.length, 0)} of {fmtNum(publishers.length, 0)} · sorted by app count
+        </T>
+        <FlatList
+          data={list}
+          keyExtractor={(p) => p.name}
+          keyboardShouldPersistTaps="handled"
+          renderItem={({ item }) => {
+            const active = selected === item.name
+            return (
+              <Pressable
+                onPress={() => {
+                  onSelect(item.name)
+                  setNeedle('')
+                  onClose()
+                }}
+                style={{
+                  paddingVertical: 12,
+                  borderBottomWidth: 1,
+                  borderBottomColor: C.border,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <T bold={active} color={active ? C.mint : C.text} style={{ flex: 1 }} numberOfLines={1}>
+                  {item.name}
+                </T>
+                <T muted size={13}>
+                  {fmtNum(item.count, 0)}
+                </T>
+              </Pressable>
+            )
+          }}
+        />
+      </View>
+    </Modal>
+  )
+}
+
 export function LaunchesScreen() {
+  const router = useRouter()
+  const params = useLocalSearchParams<{ publisher?: string }>()
+  const publisher = typeof params.publisher === 'string' ? params.publisher : ''
+  const setPublisher = (name: string) => router.setParams({ publisher: name })
+
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
-  const query = useLaunches({ q: q.trim(), category, limit: 60 })
-  const cats = query.data?.categories ?? []
-
+  const [picker, setPicker] = useState(false)
+  const query = useLaunches({
+    q: q.trim(),
+    category,
+    publisher,
+    limit: publisher || q.trim() || category ? 200 : 60,
+  })
+  const cats = pinTopPicks(query.data?.categories ?? [])
   const counts = query.data?.categoryCounts ?? {}
+  const publishers = query.data?.publishers ?? []
   const total = query.data?.total
-  const filtering = !!q.trim() || !!category
+  const filtering = !!q.trim() || !!category || !!publisher
   const matched = query.data?.matched ?? query.data?.apps.length
+  const pubCount = publishers.find((p) => p.name === publisher)?.count
 
   return (
     <Screen refreshing={query.isFetching} onRefresh={() => void query.refetch()}>
@@ -33,7 +138,7 @@ export function LaunchesScreen() {
       <TextInput
         value={q}
         onChangeText={setQ}
-        placeholder="Search Seeker dApps"
+        placeholder="Search Seeker dApps or developers"
         placeholderTextColor={C.faint}
         style={{
           backgroundColor: C.card,
@@ -61,6 +166,16 @@ export function LaunchesScreen() {
           />
         ))}
       </ScrollView>
+      <Row gap={8} style={{ flexWrap: 'wrap' }}>
+        <Chip label="Developers" active={picker} onPress={() => setPicker(true)} />
+        {publisher ? (
+          <Chip
+            label={`${publisher}${pubCount != null ? ` · ${fmtNum(pubCount, 0)}` : ''}  ×`}
+            active
+            onPress={() => setPublisher('')}
+          />
+        ) : null}
+      </Row>
       <T muted size={12}>
         {filtering && matched != null && total != null
           ? `Showing ${fmtNum(Math.min(matched, query.data?.apps.length ?? matched), 0)} of ${fmtNum(matched, 0)} matches · ${fmtNum(total, 0)} total`
@@ -73,10 +188,17 @@ export function LaunchesScreen() {
       {query.error ? <ErrorNote error={query.error} onRetry={() => query.refetch()} /> : null}
       <View style={{ gap: 10 }}>
         {query.data?.apps.map((a) => (
-          <LaunchCard key={a.package} app={a} />
+          <LaunchCard key={a.package} app={a} onPublisherPress={setPublisher} />
         ))}
       </View>
       {query.data && query.data.apps.length === 0 ? <T muted>No dApps match.</T> : null}
+      <PublisherPicker
+        visible={picker}
+        publishers={publishers}
+        selected={publisher}
+        onSelect={setPublisher}
+        onClose={() => setPicker(false)}
+      />
     </Screen>
   )
 }
