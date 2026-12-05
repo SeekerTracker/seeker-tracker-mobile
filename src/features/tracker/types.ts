@@ -251,6 +251,8 @@ export interface ProConfig {
 export interface ProStatus {
   address: string
   pro: boolean
+  /** 'owner' for wallets in OWNER_PRO_WALLETS / the pinned destination; 'payment' after a verified unlock. */
+  reason?: 'owner' | 'payment' | string
   since?: string
   signature?: string
   amountSkr?: number

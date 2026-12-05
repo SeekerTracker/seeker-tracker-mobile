@@ -74,7 +74,7 @@ export function PulseScreen() {
           </T>
         }
       >
-        Fresh on the dApp Store
+        Fresh on the DApp Store
       </H>
       {launches.isLoading ? <Loading /> : null}
       {launches.error ? <ErrorNote error={launches.error} onRetry={() => launches.refetch()} /> : null}
@@ -82,7 +82,7 @@ export function PulseScreen() {
         <LaunchCard key={a.package} app={a} />
       ))}
       {launches.data ? (
-        <Btn title="All new dApps" variant="ghost" onPress={() => router.push('/launches' as never)} />
+        <Btn title="All new DApps" variant="ghost" onPress={() => router.push('/launches' as never)} />
       ) : null}
       {launches.data?.lastSyncAt ? (
         <T muted size={11} style={{ textAlign: 'center' }}>

@@ -38,7 +38,13 @@ export function useSearchPools(q: string) {
   })
 }
 
-export function useLaunches(params: { q?: string; category?: string; publisher?: string; limit?: number }) {
+export function useLaunches(params: {
+  q?: string
+  category?: string
+  publisher?: string
+  limit?: number
+  firstSeenAfter?: string
+}) {
   return useQuery({
     queryKey: ['launches', params],
     queryFn: () => api.launches({ limit: 60, ...params }),

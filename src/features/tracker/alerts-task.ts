@@ -73,11 +73,11 @@ export async function runAlertCheck({ silentFirstRun = true } = {}) {
       const fresh = apps.filter((a) => !seen.includes(a.package))
       if (settings.newLaunches) {
         for (const app of fresh.slice(0, 3)) {
-          await notify(`New on the Seeker dApp Store: ${app.name}`, app.subtitle || app.category || 'New dApp', {
+          await notify(`New on the Seeker DApp Store: ${app.name}`, app.subtitle || app.category || 'New DApp', {
             url: `/launches/${app.package}`,
           })
         }
-        if (fresh.length > 3) await notify('More new Seeker dApps', `${fresh.length - 3} more launches just landed`)
+        if (fresh.length > 3) await notify('More new Seeker DApps', `${fresh.length - 3} more launches just landed`)
       }
       out.push(`${fresh.length} new launches`)
       setSeenLaunches([...fresh.map((a) => a.package), ...seen])

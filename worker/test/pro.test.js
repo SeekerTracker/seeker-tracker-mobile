@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { evaluateProTransaction, PRO_MEMO_PREFIX, proConfig } from '../src/pro.js'
+import { evaluateProTransaction, PRO_MEMO_PREFIX, proConfig, ownerWallets, isOwnerWallet, isProSignature } from '../src/pro.js'
 
 const DEST = '891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV'
 const PAYER = 'FeePayer1111111111111111111111111111111111'
@@ -92,4 +92,29 @@ test('rejects when funds did not come from the signer (someone else paid)', () =
 
 test('rejects a missing transaction', () => {
   assert.equal(evaluateProTransaction(null, cfg).ok, false)
+})
+
+
+test('the pinned destination and OWNER_PRO_WALLETS are always-Pro owners', () => {
+  const env = { PRO_DESTINATION: DEST, OWNER_PRO_WALLETS: `${DEST}, ExtraOwner11111111111111111111111111111` }
+  assert.equal(isOwnerWallet(env, DEST), true)
+  assert.equal(isOwnerWallet(env, 'ExtraOwner11111111111111111111111111111'), true)
+  assert.equal(isOwnerWallet(env, PAYER), false)
+  assert.ok(ownerWallets({ PRO_DESTINATION: DEST }).has(DEST))
+  assert.equal(isOwnerWallet({ OWNER_PRO_WALLETS: PAYER }, PAYER), true)
+  assert.equal(isOwnerWallet({}, PAYER), false)
+})
+
+test('isProSignature accepts 86-88 char base58 and rejects empty, short, long, or invalid', () => {
+  const mid = '1'.repeat(87)
+  assert.equal(isProSignature(mid), true)
+  assert.equal(isProSignature('1'.repeat(86)), true)
+  assert.equal(isProSignature('1'.repeat(88)), true)
+  assert.equal(isProSignature(''), false)
+  assert.equal(isProSignature('   '), false)
+  assert.equal(isProSignature('1'.repeat(64)), false)
+  assert.equal(isProSignature('1'.repeat(100)), false)
+  assert.equal(isProSignature('0'.repeat(87)), false)
+  assert.equal(isProSignature('O'.repeat(87)), false)
+  assert.equal(isProSignature('l'.repeat(87)), false)
 })

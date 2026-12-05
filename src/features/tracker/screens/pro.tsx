@@ -17,7 +17,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const BENEFITS = [
   'Unlimited onchain messages: no 3-a-day Genesis limit and no 100,000 $TRACKER requirement',
-  'Export any list to email as a CSV: messages, portfolio, Seeker IDs, dApps (including developer filters), staking and rewards',
+  'Export any list to email as a CSV: messages, portfolio, Seeker IDs, DApps (including developer filters), staking and rewards',
   'One-time payment, no subscription. Linked to your wallet, restorable after a reinstall',
 ]
 
@@ -26,7 +26,11 @@ export function ProCard() {
   const router = useRouter()
   const wallet = useAppWallet()
   const pro = usePro(wallet.address)
-  const active = pro.data?.pro
+  const cfg = useProConfig()
+  const isOwner =
+    pro.data?.reason === 'owner' ||
+    (!!wallet.address && !!cfg.data?.destination && wallet.address === cfg.data.destination)
+  const active = !!pro.data?.pro || isOwner
   return (
     <Card onPress={() => router.push('/wallet/pro' as never)} style={{ backgroundColor: C.cardHi }}>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -34,12 +38,14 @@ export function ProCard() {
           Seeker Tracker Pro
         </T>
         <T bold color={active ? C.mint : C.muted}>
-          {active ? '✓ Active' : pro.isLoading ? '…' : 'Locked'}
+          {active ? (isOwner ? '✓ Active (owner)' : '✓ Active') : pro.isLoading ? '…' : 'Locked'}
         </T>
       </Row>
       <T muted size={13}>
         {active
-          ? 'Unlimited messages and CSV export to email are unlocked.'
+          ? isOwner
+            ? 'This wallet owns sal.skr, so Pro is included automatically.'
+            : 'Unlimited messages and CSV export to email are unlocked.'
           : `Unlimited messages and CSV export to email. ${PRO_PRICE_LABEL}.`}
       </T>
     </Card>
@@ -63,9 +69,18 @@ export function ProScreen() {
   const c = cfg.data
   const balance = summary.data?.skr ?? null
   const enough = balance === null || !c ? true : balance >= c.price
+  const isOwner =
+    pro.data?.reason === 'owner' ||
+    (!!wallet.address && !!c?.destination && wallet.address === c.destination)
+  const active = !!pro.data?.pro || isOwner
+  const isSelfPay = !!wallet.address && !!c?.destination && wallet.address === c.destination
 
   async function pay() {
     if (!wallet.address || !c) return
+    if (wallet.address === c.destination) {
+      setError(new Error('You cannot pay Pro to your own wallet.'))
+      return
+    }
     setError(null)
     setNote(null)
     setStep('signing')
@@ -132,11 +147,24 @@ export function ProScreen() {
           <T bold size={20}>
             Seeker Tracker Pro
           </T>
-          <T bold color={pro.data?.pro ? C.mint : C.muted}>
-            {pro.data?.pro ? '✓ Active' : wallet.address ? (pro.isLoading ? '…' : 'Not unlocked') : 'Connect wallet'}
+          <T bold color={active ? C.mint : C.muted}>
+            {active
+              ? isOwner
+                ? '✓ Active (owner)'
+                : '✓ Active'
+              : wallet.address
+                ? pro.isLoading
+                  ? '…'
+                  : 'Not unlocked'
+                : 'Connect wallet'}
           </T>
         </Row>
-        {pro.data?.pro ? (
+        {active && isOwner ? (
+          <T size={13} color={C.teal}>
+            This wallet owns {c?.destinationName ?? 'sal.skr'}, so Pro is included automatically. There is no payment to
+            make.
+          </T>
+        ) : pro.data?.pro ? (
           <T size={13} color={C.teal}>
             Unlocked {timeAgo(pro.data.since ?? null)} · paid {fmtNum(pro.data.amountSkr ?? 0, 0)} SKR
             {pro.data.signature ? ` · tx ${short(pro.data.signature, 6)}` : ''}
@@ -187,7 +215,11 @@ export function ProScreen() {
           icon="wallet-outline"
           onPress={() => void wallet.ensureConnected().catch(setError)}
         />
-      ) : pro.data?.pro ? null : step === 'confirm' && c ? (
+      ) : active ? null : isSelfPay ? (
+        <T size={13} color={C.warn}>
+          You cannot pay Pro to your own wallet.
+        </T>
+      ) : step === 'confirm' && c ? (
         <Card style={{ borderColor: C.mint }}>
           <T bold size={17}>
             Confirm payment
@@ -240,7 +272,7 @@ export function ProScreen() {
         </View>
       )}
 
-      {wallet.address && !pro.data?.pro ? (
+      {wallet.address && !active ? (
         <Btn
           title="Restore purchase"
           variant="ghost"
