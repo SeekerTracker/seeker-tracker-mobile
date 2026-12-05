@@ -9,6 +9,14 @@ workers_dev = true
 COINGECKO_API_PLAN = "pro"
 SEEKER_TRACKER_API = "https://seekertracker.com"
 
+# Seeker Tracker Pro (see src/pro.js). One-time payment in SKR to the wallet that owned sal.skr when Pro was built
+# (resolved once via /v1/id/sal on 2026-12-05 and PINNED here; never re-resolved at payment time).
+PRO_PRICE_SKR = "1000"
+PRO_DESTINATION = "891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV"
+PRO_DESTINATION_NAME = "sal.skr"
+# Fixed read-only reference key appended to the payment transfer so restore can find Pro payments (no private key exists).
+PRO_REFERENCE = "9NfRYn3wv9G2WzcCd7zFrw18iKEVq3QxKGRXjm8mffac"
+
 # Secrets (set with `wrangler secret put`, never committed):
 #   COINGECKO_API_KEY  optional; without it the Worker uses CoinGecko's keyless public API
 #   SOLANA_RPC_URL     optional; defaults to https://solana-rpc.publicnode.com
