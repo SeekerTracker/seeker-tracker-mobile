@@ -20,7 +20,7 @@ on an emulator, use Solana Mobile's Fake Wallet (Mobile Wallet Adapter) instead.
       (`coingeckoSource` is `public` and `upstream` is `geckoterminal-public` until a key is set; some items may show `stale` or
       load direct from the phone when the keyless quota is exhausted).
 - [ ] Seekers tab: totals card (IDs registered/listed, active Seekers with as-of date, SKR stakers) and a result count when filtering
-      the directory. New dApps: catalog total, Top Picks first among category chips, per-category counts, developer filter, "Showing N of M" when searching or filtering.
+      the directory. New DApps: catalog total, New Today chip right after All (count, this phone's calendar day, `firstSeenAt`), Top Picks first among category chips, per-category counts, developer filter, "Showing N of M" when searching or filtering.
 
 **Seeker data (no wallet needed)**
 
@@ -32,7 +32,7 @@ on an emulator, use Solana Mobile's Fake Wallet (Mobile Wallet Adapter) instead.
 
 - [ ] On any token page, set Alert me → Price → Above → a value below the current price, then Save (allow notifications).
 - [ ] Alerts → Check now: a notification appears. Remove the alert afterwards.
-- [ ] Add the "SKR Pulse" widget from the launcher's widget picker; it shows the SKR price and new dApps.
+- [ ] Add the "SKR Pulse" widget from the launcher's widget picker; it shows the SKR price and new DApps.
 
 **Wallet (Seeker or Fake Wallet)**
 
@@ -45,7 +45,7 @@ on an emulator, use Solana Mobile's Fake Wallet (Mobile Wallet Adapter) instead.
 
 **Seeker Tracker Pro (optional, costs 1,000 SKR)**
 
-- [ ] Wallet → Seeker Tracker Pro shows price (1,000 SKR), the pinned destination (sal.skr, 891jQv…WdfV), benefits and Restore.
+- [ ] Wallet → Seeker Tracker Pro shows price (1,000 SKR), the pinned destination (sal.skr, 891jQv…WdfV), benefits and Restore. On the sal.skr owner wallet it shows “✓ Active (owner)” and does not offer payment.
 - [ ] Without Pro, any list's Export button shows a lock and "Unlock Pro, 1,000 SKR" and opens the Pro screen.
 - [ ] Tap "Unlock Pro, 1,000 SKR" → Confirm shows destination, amount and memo; your wallet asks for approval. Only approve if
       you want to pay 1,000 SKR. After the payment finalizes the Worker verifies it and Pro turns on.

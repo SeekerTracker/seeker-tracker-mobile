@@ -33,9 +33,9 @@ export function AlertsSection() {
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
-            <T bold>New Seeker dApp launches</T>
+            <T bold>New Seeker DApp launches</T>
             <T muted size={12}>
-              Notify when a new app lands on the dApp Store
+              Notify when a new app lands on the DApp Store
             </T>
           </View>
           <Switch

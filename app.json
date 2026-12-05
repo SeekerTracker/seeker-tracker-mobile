@@ -12,7 +12,7 @@
       ],
       "package": "com.seekertracker.mobile",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 8,
+      "versionCode": 9,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -65,7 +65,7 @@
             {
               "name": "SkrPulse",
               "label": "SKR Pulse",
-              "description": "SKR price (CoinGecko) and the latest Seeker dApp launches",
+              "description": "SKR price (CoinGecko) and the latest Seeker DApp launches",
               "minWidth": "250dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
@@ -87,8 +87,8 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "version": "1.3.0",
+    "version": "1.3.1",
     "backgroundColor": "#031A17",
-    "description": "Native Seeker Tracker: new Seeker dApp Store launches, SKR and Solana long-tail token data from CoinGecko, alerts, widget and wallet swaps."
+    "description": "Native Seeker Tracker: new Seeker DApp Store launches, SKR and Solana long-tail token data from CoinGecko, alerts, widget and wallet swaps."
   }
 }

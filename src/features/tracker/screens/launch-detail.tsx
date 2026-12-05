@@ -16,7 +16,7 @@ export function LaunchDetailScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: app?.name ?? 'dApp' }} />
+      <Stack.Screen options={{ title: app?.name ?? 'DApp' }} />
       {q.isLoading ? <Loading /> : null}
       {q.error ? <ErrorNote error={q.error} /> : null}
       {app ? (
@@ -35,7 +35,7 @@ export function LaunchDetailScreen() {
             </View>
           </Row>
           <Btn
-            title="Open in Solana dApp Store"
+            title="Open in Solana DApp Store"
             icon="download-outline"
             onPress={() =>
               Linking.openURL(`solanadappstore://details?id=${app.package}`).catch(() => Linking.openURL(app.url))

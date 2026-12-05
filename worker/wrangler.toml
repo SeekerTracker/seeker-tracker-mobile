@@ -14,6 +14,8 @@ SEEKER_TRACKER_API = "https://seekertracker.com"
 PRO_PRICE_SKR = "1000"
 PRO_DESTINATION = "891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV"
 PRO_DESTINATION_NAME = "sal.skr"
+# Wallets that are always Pro (code/config, not a KV record). The pinned destination is also treated as owner in code.
+OWNER_PRO_WALLETS = "891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV"
 # Fixed read-only reference key appended to the payment transfer so restore can find Pro payments (no private key exists).
 PRO_REFERENCE = "9NfRYn3wv9G2WzcCd7zFrw18iKEVq3QxKGRXjm8mffac"
 

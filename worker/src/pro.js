@@ -30,6 +30,24 @@ export function proConfig(env) {
   }
 }
 
+/** Wallets that are always Pro (OWNER_PRO_WALLETS plus the pinned destination). Not stored in KV. */
+export function ownerWallets(env) {
+  const set = new Set()
+  for (const a of String(env.OWNER_PRO_WALLETS || '').split(/[,\s]+/)) if (a) set.add(a)
+  if (env.PRO_DESTINATION) set.add(env.PRO_DESTINATION)
+  return set
+}
+
+export function isOwnerWallet(env, address) {
+  return Boolean(address) && ownerWallets(env).has(address)
+}
+
+/** 64-byte ed25519 signatures encode to 86–88 base58 characters. */
+export function isProSignature(signature) {
+  const sig = String(signature || '').trim()
+  return /^[1-9A-HJ-NP-Za-km-z]{86,88}$/.test(sig)
+}
+
 const baseUnits = (b) => {
   try {
     return BigInt(b?.uiTokenAmount?.amount ?? '0')
@@ -79,13 +97,16 @@ export function createPro({ HttpError, rpcCall, assertAddress }) {
 
   async function status(env, address) {
     const addr = assertAddress(address)
+    if (isOwnerWallet(env, addr)) return { address: addr, pro: true, reason: 'owner' }
     const rec = env.CACHE ? await env.CACHE.get(walletKey(addr), 'json').catch(() => null) : null
     return rec
-      ? { address: addr, pro: true, since: rec.verifiedAt, signature: rec.signature, amountSkr: rec.amountSkr }
+      ? { address: addr, pro: true, reason: 'payment', since: rec.verifiedAt, signature: rec.signature, amountSkr: rec.amountSkr }
       : { address: addr, pro: false }
   }
 
   async function isPro(env, address) {
+    if (!address) return false
+    if (isOwnerWallet(env, address)) return true
     if (!env.CACHE) return false
     return Boolean(await env.CACHE.get(walletKey(address)).catch(() => null))
   }
@@ -121,9 +142,17 @@ export function createPro({ HttpError, rpcCall, assertAddress }) {
     if (!env.CACHE) throw new HttpError(503, 'Storage unavailable')
     const body = await request.json().catch(() => ({}))
     const signature = String(body?.signature || '').trim()
-    if (!/^[1-9A-HJ-NP-Za-km-z]{64,100}$/.test(signature))
-      throw new HttpError(400, 'signature (base58 transaction signature) is required')
-    const tx = await getFinalized(env, signature)
+    if (!signature) throw new HttpError(400, 'signature is required')
+    if (!isProSignature(signature)) throw new HttpError(400, 'malformed or wrong-length signature')
+    let tx
+    try {
+      tx = await getFinalized(env, signature)
+    } catch (e) {
+      const msg = String(e?.message || e)
+      if (/WrongSize|invalid signature|invalid param/i.test(msg))
+        throw new HttpError(400, 'malformed or wrong-length signature')
+      throw e
+    }
     if (!tx) throw new HttpError(404, 'Transaction not found or not finalized yet. Try again in a few seconds.')
     return redeem(env, tx, signature)
   }

@@ -1,10 +1,10 @@
 # Seeker Tracker: native Android app
 
-**The Seeker dApp Store, Seeker IDs and long-tail Solana tokens, in your pocket.** Seeker Tracker is a native Android
+**The Seeker DApp Store, Seeker IDs and long-tail Solana tokens, in your pocket.** Seeker Tracker is a native Android
 app (Expo / React Native, package `com.seekertracker.mobile`) for Solana Seeker owners. It uses the data behind
 [seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API (GeckoTerminal)**.
 
-**Download the APK:** [latest release (v1.3.0)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
+**Download the APK:** [latest release (v1.3.1)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
 Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a different key.
 
 **Hackathon pack:** [demo script and shot list](docs/hackathon/demo-script.md) ·
@@ -39,9 +39,9 @@ Cloudflare Worker API, and everything listed below were built during it.
 Five tabs:
 
 - **Pulse:** SKR price, 24h and 7d change, 7-day sparkline, market cap, liquidity and volume (CoinGecko), the newest
-  Seeker dApp Store launches, and up to three SKR pools.
-- **New dApps:** the Seeker dApp Store catalog (via seekertracker.com), newest first, with search (including developer
-  names), category chips (Top Picks first), a developer filter, and a detail page per app. CoinGecko pools that match
+  Seeker DApp Store launches, and up to three SKR pools.
+- **New DApps:** the Seeker DApp Store catalog (via seekertracker.com), newest first, with search (including developer
+  names), category chips (a New Today chip right after All, then Top Picks first), a developer filter, and a detail page per app. New Today uses `firstSeenAt` (when seekertracker.com first listed the app) and this phone's calendar day. CoinGecko pools that match
   the app's name are shown as unverified matches.
 - Token pages (opened from Pulse, the portfolio, or an alert — there is no Markets tab) show price, a close-price chart
   (15m, 1h or 1d), liquidity, volume, market cap, FDV, pools, and local price or liquidity alerts.
@@ -77,22 +77,28 @@ Also included:
   of the SKR mint) to the wallet that owned `sal.skr` when Pro was built (`891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV`,
   resolved once through `/v1/id/sal` and **pinned in the Worker config**, never re-resolved at payment time, so a domain
   transfer can't redirect funds). The phone builds the transfer, shows the destination, amount and memo, and your wallet
-  (Seeker Connect / MWA) signs it. The memo is `seekertracker-pro:<your wallet>`.
+  (Seeker Connect / MWA) signs it. The memo is `seekertracker-pro:<your wallet>`. The app will not offer a payment if
+  the connected wallet is the destination (you cannot pay Pro to your own wallet). The pinned destination wallet itself
+  is always Pro (`OWNER_PRO_WALLETS` in Worker config, returned as `reason: "owner"`); this is not a KV record and does
+  not require a payment.
   - **Verification:** `POST /v1/pro/verify {signature}` accepts a payment only if the transaction is _finalized_,
     succeeded, was signed by the paying wallet, moved >= 1,000 SKR from that wallet to the pinned destination (read from
     the transaction's token balances), and has the memo. Each signature redeems once; Pro status is stored per wallet in
-    Workers KV (`GET /v1/pro/:address`). **Restore** (`POST /v1/pro/restore {address}`) rescans the wallet's history for a
+    Workers KV (`GET /v1/pro/:address`, or `reason: "owner"` for the destination wallet). A malformed or wrong-length signature on `/v1/pro/verify` returns HTTP 400. **Restore** (`POST /v1/pro/restore {address}`) rescans the wallet's history for a
     qualifying payment, so a reinstall doesn't lose Pro.
   - **Pro unlocks:** unlimited messages (the Worker skips the 3-a-day Genesis limit and the 100,000 $TRACKER gate for Pro
-    wallets) and **Export to email**: every list (messages, portfolio, Seeker IDs and search results, dApps including
+    wallets) and **Export to email**: every list (messages, portfolio, Seeker IDs and search results, DApps including
     developer-filtered results, SKR staking guardians and your stake/rewards) is written to a local CSV and opened in the
     phone's mail app with the file attached and a prefilled subject (no server-side email). Non-Pro users see a lock with
     "Unlock Pro, 1,000 SKR".
   - **Tested:** verifier logic is unit-tested (`node --test worker/test/pro.test.js`) and was run against real mainnet
-    SKR transfers to the pinned wallet. The on-device flow was tested up to the wallet approval prompt. A real 1,000 SKR
-    payment has not been made by the developer (needs the owner's approval on the phone).
+    SKR transfers to the pinned wallet. On v1.3.0 the connected wallet was the destination itself (1.72 SKR, not enough
+    to pay, and a self-payment is rejected). v1.3.1 grants that wallet Pro automatically as owner. A real 1,000 SKR
+    payment from a different wallet has not been made (needs the owner's approval on the phone). Export opened Gmail's
+    compose intent with a content attachment; the Seeker has no mail account, so the CSV in a compose window was not
+    confirmed.
 - **Jupiter swap:** SOL to any token, signed via Seeker Connect or MWA.
-- **Local notifications** for new dApp launches and alerts, plus a **background check** every 15 minutes (Android
+- **Local notifications** for new DApp launches and alerts, plus a **background check** every 15 minutes (Android
   WorkManager via `expo-background-task`).
 - **SKR Pulse home-screen widget:** SKR price and the latest launches.
 
@@ -105,7 +111,7 @@ All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpo
 | SKR / token header | `/onchain/networks/solana/tokens/{mint}` and the pool list (24h change). 7-day change and sparkline come from the top pool's 4-hour OHLCV (`/ohlcv/hour?aggregate=4&limit=42`); with a key, `/coins/{id}` is used instead |
 | Token pools        | `/onchain/networks/solana/tokens/{mint}/pools`                                                                                                                                                                            |
 | Price chart        | `/onchain/networks/solana/pools/{pool}/ohlcv/{minute\|hour\|day}`                                                                                                                                                         |
-| Pool search        | `/onchain/search/pools?network=solana` (unverified matches on a dApp's detail page)                                                                                                                                       |
+| Pool search        | `/onchain/search/pools?network=solana` (unverified matches on a DApp's detail page)                                                                                                                                       |
 | Portfolio pricing  | `/onchain/networks/solana/tokens/multi/{mints}` (30 per call)                                                                                                                                                             |
 | Widget             | the token payload above (Worker), falling back to `/onchain/networks/solana/tokens/{SKR}/pools` from the phone                                                                                                            |
 
@@ -116,7 +122,7 @@ All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpo
   - **Without a key** the Worker uses only the GeckoTerminal public API. CoinGecko documents that keyless pool as
     roughly 5 calls/min per shared IP and not suited to scheduled polling, and Cloudflare Workers share egress IPs, so
     some upstream calls get HTTP 429 whatever headers are sent (tested). The Worker therefore retries 429s, caches for
-    longer, rotates its `*/5` cron through three steps per tick (SKR, its sparkline, charts, trending, new pools, a demo search; the dApp
+    longer, rotates its `*/5` cron through three steps per tick (SKR, its sparkline, charts, trending, new pools, a demo search; the DApp
     catalog every tick), so each item is refreshed roughly every 15-20 minutes when upstream allows. Items that have never been cached,
     or arbitrary searches and portfolio price lookups, can answer 429 `fallback: "direct-public"` until upstream
     cooperates. `/v1/health` shows `upstream`, cache ages and the last cron result.
@@ -142,7 +148,7 @@ All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpo
 - **.skr domains** (`@solana-mobile/skr-domain`): forward resolution onchain, for lookups and message recipients.
 - **SKR:** price and pools, swaps into SKR, and staking data read from the SKR staking program
   (`SKRskrmtL83pcL4YqLWt6iPefDqwXQWHSw9S9vz94BZ`).
-- **dApp Store readiness:** release builds are signed with an upload key (kept outside the repo), and
+- **DApp Store readiness:** release builds are signed with an upload key (kept outside the repo), and
   `https://seekertracker.com/.well-known/assetlinks.json` declares the app's certificate.
 
 ## Architecture
@@ -150,7 +156,7 @@ All token data comes from CoinGecko's onchain API (GeckoTerminal). Onchain endpo
 ```
 Android app (Expo)  ──►  Seeker Tracker Mobile API (Cloudflare Worker, worker/)
    │                       ├─ CoinGecko (key held here, KV cache + last-good fallback)
-   │                       ├─ seekertracker.com public API (dApp catalog, Seeker IDs, activity, stakers)
+   │                       ├─ seekertracker.com public API (DApp catalog, Seeker IDs, activity, stakers)
    │                       ├─ Solana RPC (balances, Genesis Token, .skr, SKR staking, memos)
    │                       ├─ Jupiter (swap quotes / transactions)
    │                       └─ Workers KV (cache, daily free-message counters)

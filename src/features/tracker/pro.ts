@@ -20,6 +20,7 @@ export const PRO_PRICE_LABEL = 'Unlock Pro, 1,000 SKR'
  */
 export async function buildProPaymentTransaction(payer: string, cfg: ProConfig) {
   if (!cfg.destination) throw new Error('Pro is not configured')
+  if (payer === cfg.destination) throw new Error('You cannot pay Pro to your own wallet.')
   const payerSigner = createNoopSigner(toAddress(payer))
   const mint = toAddress(cfg.mint)
   const destination = toAddress(cfg.destination)

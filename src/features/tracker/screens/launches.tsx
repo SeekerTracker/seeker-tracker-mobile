@@ -17,6 +17,13 @@ const pinTopPicks = (cats: string[]) => {
   return [...pinned, ...rest]
 }
 
+/** Start of the current calendar day in this device's local timezone, as UTC ISO. */
+export function startOfLocalDayIso(now = new Date()) {
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  return d.toISOString()
+}
+
 function PublisherPicker({
   visible,
   publishers,
@@ -110,18 +117,23 @@ export function LaunchesScreen() {
 
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
+  const [newToday, setNewToday] = useState(false)
   const [picker, setPicker] = useState(false)
+  const dayStart = useMemo(() => startOfLocalDayIso(), [])
   const query = useLaunches({
     q: q.trim(),
-    category,
+    category: newToday ? '' : category,
     publisher,
-    limit: publisher || q.trim() || category ? 200 : 60,
+    firstSeenAfter: newToday ? dayStart : undefined,
+    limit: publisher || q.trim() || category || newToday ? 2000 : 60,
   })
+  const todayQuery = useLaunches({ firstSeenAfter: dayStart, limit: 1 })
+  const todayCount = todayQuery.data?.matched
   const cats = pinTopPicks(query.data?.categories ?? [])
   const counts = query.data?.categoryCounts ?? {}
   const publishers = query.data?.publishers ?? []
   const total = query.data?.total
-  const filtering = !!q.trim() || !!category || !!publisher
+  const filtering = !!q.trim() || !!category || !!publisher || newToday
   const matched = query.data?.matched ?? query.data?.apps.length
   const pubCount = publishers.find((p) => p.name === publisher)?.count
 
@@ -133,14 +145,14 @@ export function LaunchesScreen() {
             {fmtNum(total, 0)}
           </T>
           <T muted size={14}>
-            Seeker dApps in the catalog · {cats.length} categories
+            Seeker DApps in the catalog · {cats.length} categories
           </T>
         </View>
       ) : null}
       <TextInput
         value={q}
         onChangeText={setQ}
-        placeholder="Search Seeker dApps or developers"
+        placeholder="Search Seeker DApps or developers"
         placeholderTextColor={C.faint}
         style={{
           backgroundColor: C.card,
@@ -156,15 +168,29 @@ export function LaunchesScreen() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         <Chip
           label={total != null ? `All · ${fmtNum(total, 0)}` : 'All'}
-          active={!category}
-          onPress={() => setCategory('')}
+          active={!category && !newToday}
+          onPress={() => {
+            setCategory('')
+            setNewToday(false)
+          }}
+        />
+        <Chip
+          label={todayCount != null ? `New Today · ${fmtNum(todayCount, 0)}` : 'New Today'}
+          active={newToday}
+          onPress={() => {
+            setNewToday((v) => !v)
+            setCategory('')
+          }}
         />
         {cats.map((c) => (
           <Chip
             key={c}
             label={counts[c] != null ? `${c} · ${fmtNum(counts[c], 0)}` : c}
-            active={category === c}
-            onPress={() => setCategory(category === c ? '' : c)}
+            active={!newToday && category === c}
+            onPress={() => {
+              setNewToday(false)
+              setCategory(!newToday && category === c ? '' : c)
+            }}
           />
         ))}
       </ScrollView>
@@ -185,12 +211,29 @@ export function LaunchesScreen() {
             ? `Showing ${fmtNum(query.data.apps.length, 0)} of ${fmtNum(total ?? query.data.apps.length, 0)}`
             : ''}
         {' · newest first · from seekertracker.com/dapps'}
+        {newToday ? ' · New Today is this phone’s calendar day, using firstSeenAt (when seekertracker.com first listed the app)' : ''}
       </T>
       <ExportButton
-        name={publisher ? 'dapps-by-developer' : category ? 'dapps-category' : q.trim() ? 'dapps-search' : 'dapps'}
-        subject={`Seeker Tracker dApps${publisher ? ` by ${publisher}` : ''}${category ? ` · ${category}` : ''}${q.trim() ? ` · "${q.trim()}"` : ''}`}
+        name={
+          newToday
+            ? 'DApps-new-today'
+            : publisher
+              ? 'DApps-by-developer'
+              : category
+                ? 'DApps-category'
+                : q.trim()
+                  ? 'DApps-search'
+                  : 'DApps'
+        }
+        subject={`Seeker Tracker DApps${newToday ? ' · New Today' : ''}${publisher ? ` by ${publisher}` : ''}${!newToday && category ? ` · ${category}` : ''}${q.trim() ? ` · "${q.trim()}"` : ''}`}
         load={async () => {
-          const r = await api.launches({ q: q.trim(), category, publisher, limit: 2000 })
+          const r = await api.launches({
+            q: q.trim(),
+            category: newToday ? '' : category,
+            publisher,
+            firstSeenAfter: newToday ? dayStart : undefined,
+            limit: 2000,
+          })
           return {
             columns: [
               'name',
@@ -230,7 +273,13 @@ export function LaunchesScreen() {
           <LaunchCard key={a.package} app={a} onPublisherPress={setPublisher} />
         ))}
       </View>
-      {query.data && query.data.apps.length === 0 ? <T muted>No dApps match.</T> : null}
+      {query.data && query.data.apps.length === 0 ? (
+        <T muted>
+          {newToday
+            ? 'No new DApps today. Newly listed apps will show up here. Today is this phone’s calendar day.'
+            : 'No DApps match.'}
+        </T>
+      ) : null}
       <PublisherPicker
         visible={picker}
         publishers={publishers}

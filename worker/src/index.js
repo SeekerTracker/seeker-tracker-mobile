@@ -360,7 +360,7 @@ function pinTopPicks(names) {
   return [...pinned, ...rest]
 }
 
-async function getLaunches(env, ctx, { limit = 40, q = '', category = '', publisher = '' } = {}) {
+async function getLaunches(env, ctx, { limit = 40, q = '', category = '', publisher = '', firstSeenAfter = '' } = {}) {
   const catalog = await getCatalog(env, ctx)
   let apps = catalog.apps
   if (category) apps = apps.filter((a) => (a.category || '').toLowerCase() === category.toLowerCase())
@@ -368,6 +368,11 @@ async function getLaunches(env, ctx, { limit = 40, q = '', category = '', publis
   if (q) {
     const needle = q.toLowerCase()
     apps = apps.filter((a) => `${a.name} ${a.subtitle} ${a.publisher} ${a.package}`.toLowerCase().includes(needle))
+  }
+  if (firstSeenAfter) {
+    const t = Date.parse(firstSeenAfter)
+    if (!Number.isFinite(t)) throw new HttpError(400, 'firstSeenAfter must be an ISO timestamp')
+    apps = apps.filter((a) => a.firstSeenAt && Date.parse(a.firstSeenAt) >= t)
   }
   const categories = pinTopPicks([...new Set(catalog.apps.map((a) => a.category).filter(Boolean))])
   const categoryCounts = {}
@@ -610,7 +615,7 @@ async function route(request, env, ctx) {
         'GET /v1/pools/trending',
         'GET /v1/pools/new',
         'GET /v1/search?q=',
-        'GET /v1/launches?limit=&q=&category=&publisher=',
+        'GET /v1/launches?limit=&q=&category=&publisher=&firstSeenAfter=',
         'GET /v1/launches/:package',
         'GET /v1/widget',
         'GET /v1/wallet/:address',
@@ -657,6 +662,7 @@ async function route(request, env, ctx) {
           q: url.searchParams.get('q') || '',
           category: url.searchParams.get('category') || '',
           publisher: url.searchParams.get('publisher') || '',
+          firstSeenAfter: url.searchParams.get('firstSeenAfter') || '',
         }),
       )
     }
