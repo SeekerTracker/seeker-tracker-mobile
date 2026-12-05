@@ -19,7 +19,7 @@ small-cap Solana tokens from their phone.
 ## What it does
 
 - **Pulse:** SKR price, chart, market cap, liquidity, 24h volume and 7d change, plus a feed of new dApp Store launches.
-- **New dApps:** the dApp Store catalog tracked by seekertracker.com, newest first, with categories and app details.
+- **New dApps:** the dApp Store catalog tracked by seekertracker.com, newest first, with categories (Top Picks first), a developer filter, and app details.
 - **Markets:** every pool trading SKR, Solana trending pools, new pools and token search. Token pages show
   OHLCV candles (15m/1h/1d) for the top pool, liquidity, volume, market cap and FDV.
 - **Alerts:** token price or liquidity alerts, SKR ±3/5/10/20% move alerts and new-launch alerts, as notifications from a

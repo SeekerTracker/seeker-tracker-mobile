@@ -89,11 +89,18 @@ export interface LaunchApp {
   url: string
 }
 
+export interface PublisherCount {
+  name: string
+  count: number
+}
+
 export interface LaunchesPayload {
   total: number
-  /** Apps matching the current search/category (before the page limit). */
+  /** Apps matching the current search/category/publisher (before the page limit). */
   matched?: number
   categoryCounts?: Record<string, number>
+  /** Developers (`publisher` from the catalog), sorted by app count descending. */
+  publishers?: PublisherCount[]
   lastSyncAt: string | null
   categories: string[]
   apps: LaunchApp[]

@@ -20,7 +20,7 @@ on an emulator, use Solana Mobile's Fake Wallet (Mobile Wallet Adapter) instead.
       (`coingeckoSource` is `public` and `upstream` is `geckoterminal-public` until a key is set; some items may show `stale` or
       load direct from the phone when the keyless quota is exhausted).
 - [ ] Seekers tab: totals card (IDs registered/listed, active Seekers with as-of date, SKR stakers) and a result count when filtering
-      the directory. New dApps: catalog total, per-category counts, "Showing N of M" when searching.
+      the directory. New dApps: catalog total, Top Picks first among category chips, per-category counts, developer filter, "Showing N of M" when searching or filtering.
 
 **Seeker data (no wallet needed)**
 

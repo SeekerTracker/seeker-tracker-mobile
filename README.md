@@ -4,7 +4,7 @@
 app (Expo / React Native, package `com.seekertracker.mobile`) for Solana Seeker owners. It uses the data behind
 [seekertracker.com](https://seekertracker.com) and token data from **CoinGecko's onchain API (GeckoTerminal)**.
 
-**Download the APK:** [latest release (v1.2.1)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
+**Download the APK:** [latest release (v1.2.2)](https://github.com/SeekerTracker/seeker-tracker-mobile/releases/latest).
 Upgrading from v1.0.0? Uninstall it first, because v1.0.0 was signed with a different key.
 
 **Hackathon pack:** [demo script and shot list](docs/hackathon/demo-script.md) ·
@@ -40,8 +40,9 @@ Six tabs:
 
 - **Pulse:** SKR price, 24h and 7d change, 7-day sparkline, market cap, liquidity and volume (CoinGecko), the newest
   Seeker dApp Store launches, and up to three SKR pools.
-- **New dApps:** the Seeker dApp Store catalog (via seekertracker.com), newest first, with search, category chips and a
-  detail page per app. CoinGecko pools that match the app's name are shown as unverified matches.
+- **New dApps:** the Seeker dApp Store catalog (via seekertracker.com), newest first, with search (including developer
+  names), category chips (Top Picks first), a developer filter, and a detail page per app. CoinGecko pools that match
+  the app's name are shown as unverified matches.
 - **Markets:** SKR pools, trending and new Solana pools, pool search, and token pages with price, a close-price chart
   (15m, 1h or 1d), liquidity, volume, market cap, FDV, pools, and local price or liquidity alerts.
 - **Seekers:**

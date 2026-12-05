@@ -141,11 +141,12 @@ export const api = {
     viaCoingecko<{ pools: Pool[] }>(`/v1/search?q=${encodeURIComponent(q)}`, async () => ({
       pools: normalizePools(await publicCoingecko(searchPath(q))).slice(0, 10),
     })),
-  launches: (params: { limit?: number; q?: string; category?: string } = {}) => {
+  launches: (params: { limit?: number; q?: string; category?: string; publisher?: string } = {}) => {
     const qs = new URLSearchParams()
     if (params.limit) qs.set('limit', String(params.limit))
     if (params.q) qs.set('q', params.q)
     if (params.category) qs.set('category', params.category)
+    if (params.publisher) qs.set('publisher', params.publisher)
     return request<LaunchesPayload>(`/v1/launches?${qs}`)
   },
   launch: (pkg: string) => request<{ app: LaunchApp }>(`/v1/launches/${encodeURIComponent(pkg)}`),

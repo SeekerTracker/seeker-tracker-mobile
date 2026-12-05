@@ -1,12 +1,18 @@
 import { useRouter } from 'expo-router'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 
 import { timeAgo } from '../format'
 import type { LaunchApp } from '../types'
 import { Avatar, Card, Row, T } from '../ui'
 import { C } from '../theme'
 
-export function LaunchCard({ app }: { app: LaunchApp }) {
+export function LaunchCard({
+  app,
+  onPublisherPress,
+}: {
+  app: LaunchApp
+  onPublisherPress?: (publisher: string) => void
+}) {
   const router = useRouter()
   return (
     <Card onPress={() => router.push(`/launches/${app.package}` as never)} style={{ padding: 12 }}>
@@ -16,9 +22,11 @@ export function LaunchCard({ app }: { app: LaunchApp }) {
           <T bold numberOfLines={1}>
             {app.name}
           </T>
-          <T muted size={12} numberOfLines={1}>
-            {app.subtitle || app.publisher || app.package}
-          </T>
+          {app.subtitle ? (
+            <T muted size={12} numberOfLines={1}>
+              {app.subtitle}
+            </T>
+          ) : null}
           <Row gap={6}>
             {app.category ? (
               <T size={11} color={C.teal}>
@@ -34,6 +42,20 @@ export function LaunchCard({ app }: { app: LaunchApp }) {
               </T>
             ) : null}
           </Row>
+          {app.publisher ? (
+            <Pressable
+              onPress={() =>
+                onPublisherPress
+                  ? onPublisherPress(app.publisher!)
+                  : router.navigate({ pathname: '/launches', params: { publisher: app.publisher! } } as never)
+              }
+              hitSlop={8}
+            >
+              <T size={11} color={C.mint} numberOfLines={1}>
+                {app.publisher}
+              </T>
+            </Pressable>
+          ) : null}
         </View>
       </Row>
     </Card>
