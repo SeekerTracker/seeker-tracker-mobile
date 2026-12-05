@@ -43,7 +43,10 @@ const ensureChannel = () =>
 async function notify(title: string, body: string, data: Record<string, string> = {}) {
   await ensureChannel()
   // Android: post on the app's own "alerts" channel (not Expo's fallback channel).
-  await Notifications.scheduleNotificationAsync({ content: { title, body, data }, trigger: { channelId: ALERTS_CHANNEL } })
+  await Notifications.scheduleNotificationAsync({
+    content: { title, body, data },
+    trigger: { channelId: ALERTS_CHANNEL },
+  })
 }
 
 export async function ensureNotificationPermission() {

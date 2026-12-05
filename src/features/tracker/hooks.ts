@@ -128,3 +128,17 @@ export function usePortfolio(address: string | null | undefined) {
     },
   })
 }
+
+export function useProConfig() {
+  return useQuery({ queryKey: ['pro-config'], queryFn: () => api.proConfig(), staleTime: 60 * 60_000 })
+}
+
+/** Pro status for a wallet (server-side, per wallet). */
+export function usePro(address: string | null | undefined) {
+  return useQuery({
+    queryKey: ['pro', address],
+    queryFn: () => api.proStatus(address!),
+    enabled: !!address,
+    staleTime: 2 * 60_000,
+  })
+}

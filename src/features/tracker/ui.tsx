@@ -77,6 +77,8 @@ export function T({
   color,
   numberOfLines,
   style,
+  selectable,
+  onPress,
 }: {
   children: ReactNode
   muted?: boolean
@@ -85,10 +87,14 @@ export function T({
   color?: string
   numberOfLines?: number
   style?: object
+  selectable?: boolean
+  onPress?: () => void
 }) {
   return (
     <Text
       numberOfLines={numberOfLines}
+      selectable={selectable}
+      onPress={onPress}
       style={[{ color: color ?? (muted ? C.muted : C.text), fontSize: size, fontWeight: bold ? '700' : '400' }, style]}
     >
       {children}

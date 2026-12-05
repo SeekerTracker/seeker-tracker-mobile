@@ -43,7 +43,7 @@ function transferIx(from: string, to: string, lamports: bigint): Instruction {
   }
 }
 
-export async function buildMemoTransaction(from: string, to: string, memo: string) {
+export async function buildTransaction(from: string, instructions: Instruction[]) {
   const res = await fetch(`${API_URL}/v1/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -64,9 +64,13 @@ export async function buildMemoTransaction(from: string, to: string, memo: strin
     (m) => setTransactionMessageFeePayerSigner(signer, m),
     (m) =>
       setTransactionMessageLifetimeUsingBlockhash({ blockhash, lastValidBlockHeight: BigInt(lastValidBlockHeight) }, m),
-    (m) => appendTransactionMessageInstructions([transferIx(from, to, 0n), getAddMemoInstruction({ memo })], m),
+    (m) => appendTransactionMessageInstructions(instructions, m),
   )
   return { tx: compileTransaction(message), minContextSlot: slot }
+}
+
+export async function buildMemoTransaction(from: string, to: string, memo: string) {
+  return buildTransaction(from, [transferIx(from, to, 0n), getAddMemoInstruction({ memo })])
 }
 
 /** Sign In With Solana through the connected wallet, verified by the Worker, which returns a session. */
