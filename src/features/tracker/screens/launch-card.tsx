@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { Pressable, View } from 'react-native'
 
-import { timeAgo } from '../format'
+import { formatBytes, timeAgo } from '../format'
 import type { LaunchApp } from '../types'
 import { Avatar, Card, Row, T } from '../ui'
 import { C } from '../theme'
@@ -39,6 +39,11 @@ export function LaunchCard({
             {app.rating ? (
               <T size={11} color={C.warn}>
                 · ★ {app.rating.toFixed(1)}
+              </T>
+            ) : null}
+            {formatBytes(app.apkSize) ? (
+              <T size={11} color={C.faint}>
+                · {formatBytes(app.apkSize)}
               </T>
             ) : null}
           </Row>

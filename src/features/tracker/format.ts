@@ -42,3 +42,17 @@ export function short(addr: string, n = 4) {
 export function daysSince(iso: string | null | undefined) {
   return iso ? (Date.now() - Date.parse(iso)) / 86400000 : null
 }
+
+/** Format a byte count like "240 KB", "13.9 MB", "569 MB"; empty string when unknown. */
+export function formatBytes(bytes: number | null | undefined) {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes <= 0) return ''
+  const KB = 1000, MB = 1000 * KB, GB = 1000 * MB
+  const trim = (n: number, digits: number) => n.toFixed(digits).replace(/\.0+$/, '')
+  if (bytes < KB) return bytes + ' B'
+  if (bytes < MB) return Math.round(bytes / KB) + ' KB'
+  if (bytes < GB) {
+    const mb = bytes / MB
+    return (mb < 100 ? trim(mb, 1) : Math.round(mb)) + ' MB'
+  }
+  return trim(bytes / GB, 1) + ' GB'
+}

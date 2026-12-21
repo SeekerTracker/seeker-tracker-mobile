@@ -313,6 +313,8 @@ function slimApp(node, category) {
       ? node.rating.reviewsByRating.reduce((s, n) => s + (Number(n) || 0), 0)
       : 0,
     version: r.androidDetails?.version || null,
+    // APK download size in bytes (Solana dApp Store install file), null when unknown
+    apkSize: typeof r.apkSize === 'number' && r.apkSize > 0 ? r.apkSize : null,
     updatedOn: r.updatedOn || null,
     firstSeenAt: node.firstSeenAt || null,
     url: `https://seekertracker.com/dapps/${node.androidPackage}`,
@@ -323,7 +325,7 @@ async function getCatalog(env, ctx, opts = {}) {
   return cached(
     env,
     ctx,
-    'catalog:v1',
+    'catalog:v2',
     600,
     async () => {
       const res = await fetch(`${env.SEEKER_TRACKER_API}/api/dappstore`, {
@@ -732,7 +734,7 @@ async function route(request, env, ctx) {
 
 // Keys the cron keeps warm so a fresh install (or a judge) hits a filled KV cache even when keyless
 // CoinGecko is rate-limiting Cloudflare. With COINGECKO_API_KEY set the same code uses the keyed API.
-const WARM_KEYS = [`token:${SKR_MINT}`, 'pools:trending', 'pools:new', 'catalog:v1']
+const WARM_KEYS = [`token:${SKR_MINT}`, 'pools:trending', 'pools:new', 'catalog:v2']
 
 /**
  * Cron warmer. With a key every step runs each tick. Without a key (GeckoTerminal public API, ~5 calls/min per shared

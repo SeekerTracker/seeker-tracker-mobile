@@ -84,6 +84,8 @@ export interface LaunchApp {
   rating: number | null
   reviews: number
   version: string | null
+  /** APK download size in bytes; null/undefined when unknown. */
+  apkSize?: number | null
   updatedOn: string | null
   firstSeenAt: string | null
   url: string

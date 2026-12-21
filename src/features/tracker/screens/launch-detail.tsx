@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { Linking, Pressable, View } from 'react-native'
 
-import { timeAgo } from '../format'
+import { formatBytes, timeAgo } from '../format'
 import { useLaunch, useSearchPools } from '../hooks'
 import { PoolRow } from '../pool-row'
 import { C } from '../theme'
@@ -31,6 +31,7 @@ export function LaunchDetailScreen() {
               <T size={12} color={C.teal}>
                 {app.category} {app.version ? `· v${app.version}` : ''}{' '}
                 {app.rating ? `· ★ ${app.rating.toFixed(1)} (${app.reviews})` : ''}
+                {formatBytes(app.apkSize) ? ` · ${formatBytes(app.apkSize)}` : ''}
               </T>
             </View>
           </Row>
