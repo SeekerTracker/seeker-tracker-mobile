@@ -10,9 +10,9 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "package": "com.seekertracker.mobile",
+      "package": "com.seekertracker",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 9,
+      "versionCode": 10,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -87,7 +87,7 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "version": "1.3.1",
+    "version": "2.1.0",
     "backgroundColor": "#031A17",
     "description": "Native Seeker Tracker: new Seeker DApp Store launches, SKR and Solana long-tail token data from CoinGecko, alerts, widget and wallet swaps."
   }
