@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
@@ -14,18 +14,9 @@ import { useVoiceEligibility, useVoiceThread, useVoiceThreads } from '../hooks'
 import { getSession, signInAndVerify } from '../messages'
 import { C } from '../theme'
 import type { VoiceMemo } from '../types'
-import { Btn, Card, ErrorNote, H, Loading, Row, Screen, T } from '../ui'
+import { Avatar, Btn, Card, ErrorNote, Loading, Row, Screen, T } from '../ui'
 import { formatDurationShort, formatExpiryCountdown, readAudioAsBase64 } from '../voice'
 import { VoiceMemoBubble, VoiceRecorderBar } from '../voice-player'
-
-const inputStyle = {
-  flex: 1,
-  color: C.text,
-  borderColor: C.border,
-  borderWidth: 1,
-  borderRadius: 12,
-  padding: 12,
-}
 
 export function MessagesScreen() {
   const params = useLocalSearchParams<{ to?: string; peer?: string }>()
@@ -43,6 +34,7 @@ export function MessagesScreen() {
   const [signingIn, setSigningIn] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
 
   const session = getSession(wallet.address)
   const sessionToken = session?.token ?? null
@@ -50,6 +42,7 @@ export function MessagesScreen() {
   const eligibility = useVoiceEligibility(sessionToken)
   const threads = useVoiceThreads(sessionToken)
   const thread = useVoiceThread(sessionToken, activePeer || null)
+  const memoCount = thread.data?.memos.length ?? 0
 
   useEffect(() => {
     if (sessionToken) {
@@ -129,16 +122,10 @@ export function MessagesScreen() {
           <Row gap={8}>
             <Ionicons name="mic-outline" size={22} color={C.mint} />
             <T bold size={18}>
-              1:1 Voice Memo Chat
+              Voice Chat
             </T>
           </Row>
-          <T muted>
-            Connect your Seeker wallet to send and receive 1:1 voice memos with verified .skr and Seeker Genesis Token
-            holders.
-          </T>
-          <T size={12} muted>
-            Voice-only · Always preview & replay before sending · Max 30s · Auto-expires after 48 hours.
-          </T>
+          <T muted>Connect your Seeker wallet to send 1:1 voice memos.</T>
           <Btn title="Connect wallet" icon="wallet-outline" onPress={() => router.push('/wallet' as never)} />
         </Card>
       </Screen>
@@ -152,16 +139,13 @@ export function MessagesScreen() {
           <Row gap={8}>
             <Ionicons name="mic-outline" size={22} color={C.mint} />
             <T bold size={18}>
-              Sign in to Voice Chat
+              Voice Chat
             </T>
           </Row>
-          <T muted>
-            Sign in once with your Seeker wallet to verify your .skr / Seeker Genesis Token and unlock unlimited 1:1
-            voice memos.
-          </T>
+          <T muted>Sign in once with your Seeker wallet to start sending voice memos.</T>
           {error ? <ErrorNote error={error} /> : null}
           <Btn
-            title={signingIn ? 'Signing in…' : 'Sign in with Solana'}
+            title={signingIn ? 'Signing in…' : 'Sign in'}
             icon="shield-checkmark-outline"
             disabled={signingIn}
             onPress={() => void signIn()}
@@ -180,67 +164,66 @@ export function MessagesScreen() {
     const peerLabel = thread.data?.peerName || (activePeer.endsWith('.skr') ? activePeer : short(activePeer, 6))
     const memos = thread.data?.memos ?? []
     return (
-      <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1, backgroundColor: C.bg }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <View
           style={{
-            paddingHorizontal: 14,
-            paddingVertical: 10,
+            paddingHorizontal: 8,
+            paddingVertical: 8,
             borderBottomColor: C.border,
             borderBottomWidth: 1,
             backgroundColor: C.bgDeep,
           }}
         >
-          <Row style={{ justifyContent: 'space-between' }}>
+          <Row gap={4}>
             <Pressable
               onPress={() => {
                 setActiveMemoId(null)
                 setActivePeer('')
               }}
-              style={{ paddingVertical: 4, paddingRight: 8 }}
+              accessibilityLabel="Back to voice chats"
+              hitSlop={8}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Row gap={6}>
-                <Ionicons name="arrow-back" size={20} color={C.mint} />
-                <View>
-                  <T bold size={16}>
-                    {peerLabel}
-                  </T>
-                  <T size={11} muted>
-                    1:1 Voice Memos · Auto-expire in 48h
-                  </T>
-                </View>
+              <Ionicons name="arrow-back" size={24} color={C.mint} />
+            </Pressable>
+            <Pressable
+              disabled={!thread.data?.peerName}
+              onPress={() =>
+                router.push(
+                  ('/seekers/id/' + encodeURIComponent(thread.data!.peerName!.replace(/\.skr$/, ''))) as never,
+                )
+              }
+              style={{ flex: 1 }}
+            >
+              <Row gap={10}>
+                <Avatar label={peerLabel} size={34} />
+                <T bold size={17} numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {peerLabel}
+                </T>
               </Row>
             </Pressable>
-            {thread.data?.peerName ? (
-              <Btn
-                variant="ghost"
-                title="Profile"
-                onPress={() =>
-                  router.push(
-                    ('/seekers/id/' + encodeURIComponent(thread.data!.peerName!.replace(/\.skr$/, ''))) as never,
-                  )
-                }
-              />
-            ) : null}
           </Row>
         </View>
 
-        <Screen refreshing={thread.isRefetching} onRefresh={() => void thread.refetch()}>
+        <ScrollView
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 20, flexGrow: 1 }}
+          onContentSizeChange={() => {
+            if (memoCount > 0) scrollRef.current?.scrollToEnd({ animated: true })
+          }}
+        >
           {error ? <ErrorNote error={error} /> : null}
           {thread.isLoading ? <Loading /> : null}
           {thread.error ? <ErrorNote error={thread.error} onRetry={() => void thread.refetch()} /> : null}
           {!thread.isLoading && !thread.error && memos.length === 0 ? (
-            <Card>
-              <Row gap={8}>
-                <Ionicons name="mic-circle-outline" size={22} color={C.mint} />
-                <T bold size={15}>
-                  Start a voice chat with {peerLabel}
-                </T>
-              </Row>
-              <T size={13} muted>
-                Tap Record below to record up to 30 seconds. You can listen and replay your memo as many times as you
-                like before sending.
-              </T>
-            </Card>
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Ionicons name="mic-outline" size={36} color={C.faint} />
+              <T muted>Tap the mic to record</T>
+            </View>
           ) : null}
           {memos.map((memo) => (
             <VoiceMemoBubble
@@ -252,11 +235,12 @@ export function MessagesScreen() {
               onFirstPlay={handleFirstPlay}
             />
           ))}
-        </Screen>
+        </ScrollView>
 
         <View
           style={{
-            padding: 12,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
             borderTopColor: C.border,
             borderTopWidth: 1,
             backgroundColor: C.bgDeep,
@@ -270,7 +254,7 @@ export function MessagesScreen() {
             onSend={handleSendMemo}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     )
   }
 
@@ -283,116 +267,129 @@ export function MessagesScreen() {
         void eligibility.refetch()
       }}
     >
-      <Card style={{ backgroundColor: C.cardHi }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Row gap={8}>
-            <Ionicons name="mic" size={20} color={C.mint} />
-            <T bold size={18}>
-              Voice Memo Chat
-            </T>
-          </Row>
-          <T size={11} color={isEligible ? C.mint : C.warn}>
-            {eligibility.isLoading ? 'Checking…' : isEligible ? '✓ Unlimited' : 'Gated'}
-          </T>
-        </Row>
-        <T size={12} muted>
-          {eligibility.data?.eligible
-            ? 'Verified ' +
-              (eligibility.data.skrName || 'Seeker Genesis Token') +
-              ' · Unlimited 1:1 voice memos · Up to 30s · Auto-expires in 48h.'
-            : gateReason}
-        </T>
-        <Row gap={8}>
+      <Row gap={8}>
+        <View
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            borderColor: C.border,
+            borderWidth: 1,
+            borderRadius: 14,
+            backgroundColor: C.card,
+            paddingHorizontal: 12,
+          }}
+        >
+          <Ionicons name="search" size={18} color={C.faint} />
           <TextInput
             value={peerInput}
             onChangeText={setPeerInput}
             onSubmitEditing={() => openPeer(peerInput)}
+            returnKeyType="go"
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="name.skr or Solana address"
+            placeholder="New chat: name.skr or address"
             placeholderTextColor={C.faint}
-            style={inputStyle}
+            style={{ flex: 1, color: C.text, paddingVertical: 13, fontSize: 15 }}
           />
-          <Btn title="Chat" icon="mic-outline" disabled={!peerInput.trim()} onPress={() => openPeer(peerInput)} />
+        </View>
+        <Pressable
+          onPress={() => openPeer(peerInput)}
+          disabled={!peerInput.trim()}
+          accessibilityLabel="Start voice chat"
+          style={({ pressed }) => ({
+            width: 50,
+            height: 50,
+            borderRadius: 14,
+            backgroundColor: C.mint,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: !peerInput.trim() ? 0.4 : pressed ? 0.8 : 1,
+          })}
+        >
+          <Ionicons name="mic" size={22} color={C.bgDeep} />
+        </Pressable>
+      </Row>
+
+      {!eligibility.isLoading && !isEligible ? (
+        <Row gap={6}>
+          <Ionicons name="lock-closed-outline" size={14} color={C.warn} />
+          <T size={12} color={C.warn} style={{ flex: 1 }}>
+            {gateReason}
+          </T>
         </Row>
-      </Card>
+      ) : null}
 
       {error ? <ErrorNote error={error} /> : null}
-
-      <H
-        right={
-          <T muted size={12}>
-            48h retention
-          </T>
-        }
-      >
-        Recent 1:1 voice chats
-      </H>
-
       {threads.isLoading ? <Loading /> : null}
       {threads.error ? <ErrorNote error={threads.error} onRetry={() => void threads.refetch()} /> : null}
 
       {threads.data && threads.data.threads.length === 0 ? (
-        <Card>
-          <T muted>
-            No active voice chats yet. Enter a .skr name above or tap Voice memo on any Seeker ID profile to start.
-          </T>
-        </Card>
+        <T muted style={{ textAlign: 'center', marginTop: 24 }}>
+          No voice chats yet
+        </T>
       ) : null}
 
-      {threads.data?.threads.map((t) => (
-        <Card key={t.peer} onPress={() => openPeer(t.peerName || t.peer)}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Row gap={8}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  backgroundColor: t.unreadCount > 0 ? C.mint : C.cardHi,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="mic" size={18} color={t.unreadCount > 0 ? C.bgDeep : C.mint} />
-              </View>
-              <View>
-                <T bold size={15}>
-                  {t.peerName || short(t.peer, 6)}
-                </T>
-                <T size={12} muted>
-                  {t.lastMemo.direction === 'sent' ? 'You' : t.peerName || short(t.peer, 4)} ·{' '}
-                  {formatDurationShort(t.lastMemo.durationMs)} voice memo
-                </T>
-              </View>
-            </Row>
-            <View style={{ alignItems: 'flex-end', gap: 4 }}>
-              <T size={11} muted>
-                {timeAgo(t.lastMemo.createdAt)}
-              </T>
-              <Row gap={6}>
-                <T size={11} color={C.teal}>
-                  {formatExpiryCountdown(t.lastMemo.expiresAt)}
-                </T>
-                {t.unreadCount > 0 ? (
-                  <View
-                    style={{
-                      backgroundColor: C.mint,
-                      borderRadius: 999,
-                      paddingHorizontal: 6,
-                      paddingVertical: 1,
-                    }}
-                  >
-                    <T bold size={11} color={C.bgDeep}>
-                      {t.unreadCount}
+      <View>
+        {threads.data?.threads.map((t) => {
+          const label = t.peerName || short(t.peer, 6)
+          const unread = t.unreadCount > 0
+          return (
+            <Pressable
+              key={t.peer}
+              onPress={() => openPeer(t.peerName || t.peer)}
+              style={({ pressed }) => ({
+                paddingVertical: 12,
+                borderBottomColor: C.border,
+                borderBottomWidth: 1,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Row gap={12}>
+                <Avatar label={label} size={46} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <T bold size={16} numberOfLines={1}>
+                    {label}
+                  </T>
+                  <Row gap={5}>
+                    <Ionicons name="mic" size={13} color={unread ? C.mint : C.muted} />
+                    <T size={13} color={unread ? C.mint : C.muted} bold={unread}>
+                      {t.lastMemo.direction === 'sent' ? 'You · ' : ''}
+                      {formatDurationShort(t.lastMemo.durationMs)}
                     </T>
-                  </View>
-                ) : null}
+                  </Row>
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 5 }}>
+                  <T size={11} muted>
+                    {timeAgo(t.lastMemo.createdAt)}
+                  </T>
+                  {unread ? (
+                    <View
+                      style={{
+                        minWidth: 20,
+                        backgroundColor: C.mint,
+                        borderRadius: 999,
+                        paddingHorizontal: 6,
+                        paddingVertical: 1,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <T bold size={11} color={C.bgDeep}>
+                        {t.unreadCount}
+                      </T>
+                    </View>
+                  ) : (
+                    <T size={11} color={C.faint}>
+                      {formatExpiryCountdown(t.lastMemo.expiresAt)}
+                    </T>
+                  )}
+                </View>
               </Row>
-            </View>
-          </Row>
-        </Card>
-      ))}
+            </Pressable>
+          )
+        })}
+      </View>
     </Screen>
   )
 }
