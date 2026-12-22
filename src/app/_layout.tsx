@@ -41,6 +41,11 @@ const icon =
     <Ionicons color={color as string} name={focused ? on : off} size={size} />
   )
 
+/** Hides a tab-bar button while keeping its route reachable (unlike `href: null`, which redirects away). */
+function NoTabButton() {
+  return null
+}
+
 function AppTabs() {
   return (
     <Tabs
@@ -56,14 +61,27 @@ function AppTabs() {
       <Tabs.Screen name="(pulse)" options={{ title: 'Pulse', tabBarIcon: icon('pulse', 'pulse-outline') }} />
       <Tabs.Screen name="launches" options={{ title: 'New DApps', tabBarIcon: icon('rocket', 'rocket-outline') }} />
       {/* Token and swap routes stay under /markets (Pulse, portfolio, alerts, Buy SKR) but the Markets tab is gone. */}
-      <Tabs.Screen name="markets" options={{ href: null, title: 'Token' }} />
+      {/*
+        Token and swap routes stay under /markets but must not appear in the tab bar.
+        Do NOT use `href: null` here: in expo-router 58 (js-tabs) that marks the tab `hidden`, and
+        focusing a hidden tab immediately redirects to the first visible tab (Pulse), so Details,
+        Buy SKR, pool rows, portfolio rows and alert links all appeared to do nothing.
+        Rendering no tab button keeps the route reachable while hiding it from the bar.
+      */}
+      <Tabs.Screen
+        name="markets"
+        options={{ title: 'Token', tabBarButton: NoTabButton, tabBarItemStyle: { display: 'none' } }}
+      />
       <Tabs.Screen name="seekers" options={{ title: 'Seekers', tabBarIcon: icon('people', 'people-outline') }} />
       <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('wallet', 'wallet-outline') }} />
       <Tabs.Screen
         name="settings"
         options={{ title: 'Alerts', tabBarIcon: icon('notifications', 'notifications-outline') }}
       />
-      <Tabs.Screen name="tools" options={{ href: null, title: 'Tools' }} />
+      <Tabs.Screen
+        name="tools"
+        options={{ title: 'Tools', tabBarButton: NoTabButton, tabBarItemStyle: { display: 'none' } }}
+      />
     </Tabs>
   )
 }
