@@ -601,6 +601,9 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, withSolanaRpc
 
   return {
     issueSession,
+    sessionAddress,
+    resolveName,
+    idsByOwner,
     async route(request, env, ctx, path, url) {
       const m = (re) => path.match(re)
       let match

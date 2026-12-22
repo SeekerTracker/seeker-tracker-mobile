@@ -28,8 +28,8 @@ export function WalletFeatureConnected() {
       <MySeekerIdCard address={address} />
       <Button variant="outline" onPress={() => router.push('/seekers/messages' as never)}>
         <View className="flex-row items-center justify-center gap-2">
-          <Ionicons color={tintColor} name="chatbubbles-outline" size={18} />
-          <Button.Label>Messages</Button.Label>
+          <Ionicons color={tintColor} name="mic-outline" size={18} />
+          <Button.Label>Voice Chat</Button.Label>
         </View>
       </Button>
       <WalletFeatureBalance account={account} />

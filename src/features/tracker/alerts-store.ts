@@ -77,3 +77,12 @@ export const getSession = (address: string | null | undefined) => {
   return s
 }
 export const setSession = (s: WorkerSession | null) => (s ? write('session', s) : storage.remove('session'))
+
+export const getSeenVoiceMemos = () => read<string[]>('seenVoiceMemos', [])
+export const setSeenVoiceMemos = (ids: string[]) => write('seenVoiceMemos', ids.slice(0, 200))
+export const getAnySession = () => {
+  const s = read<WorkerSession | null>('session', null)
+  if (!s) return null
+  if (Date.now() - Date.parse(s.issuedAt) > 23 * 3600 * 1000) return null
+  return s
+}

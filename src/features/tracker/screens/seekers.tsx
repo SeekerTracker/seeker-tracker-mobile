@@ -223,8 +223,8 @@ export function SeekersScreen() {
           />
           <Btn
             variant="ghost"
-            title="Messages"
-            icon="chatbubbles-outline"
+            title="Voice Chat"
+            icon="mic-outline"
             onPress={() => router.push('/seekers/messages' as never)}
           />
         </Row>

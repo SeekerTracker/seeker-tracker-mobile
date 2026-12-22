@@ -148,3 +148,30 @@ export function usePro(address: string | null | undefined) {
     staleTime: 2 * 60_000,
   })
 }
+
+export function useVoiceEligibility(session: string | null | undefined) {
+  return useQuery({
+    queryKey: ['voice-eligibility', session],
+    queryFn: () => api.voiceEligibility(session!),
+    enabled: !!session,
+    staleTime: 2 * 60_000,
+  })
+}
+
+export function useVoiceThreads(session: string | null | undefined) {
+  return useQuery({
+    queryKey: ['voice-threads', session],
+    queryFn: () => api.voiceThreads(session!),
+    enabled: !!session,
+    refetchInterval: 20_000,
+  })
+}
+
+export function useVoiceThread(session: string | null | undefined, peer: string | null | undefined) {
+  return useQuery({
+    queryKey: ['voice-thread', session, peer],
+    queryFn: () => api.voiceThread(session!, peer!),
+    enabled: !!session && !!peer,
+    refetchInterval: 10_000,
+  })
+}

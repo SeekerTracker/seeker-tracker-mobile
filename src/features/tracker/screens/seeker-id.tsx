@@ -42,8 +42,8 @@ export function SeekerIdScreen() {
           <Stat label="SKR staked" value={d.stake ? fmtNum(d.stake.staked, 2) : '—'} />
         </Row>
         <Btn
-          title={`Message ${d.name}`}
-          icon="chatbubble-ellipses-outline"
+          title={`Voice memo ${d.name}`}
+          icon="mic-outline"
           onPress={() => router.push(`/seekers/messages?to=${encodeURIComponent(d.name)}` as never)}
         />
         <Btn
