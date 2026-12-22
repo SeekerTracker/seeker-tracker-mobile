@@ -211,7 +211,9 @@ export function LaunchesScreen() {
             ? `Showing ${fmtNum(query.data.apps.length, 0)} of ${fmtNum(total ?? query.data.apps.length, 0)}`
             : ''}
         {' · newest first · from seekertracker.com/dapps'}
-        {newToday ? ' · New Today is this phone’s calendar day, using firstSeenAt (when seekertracker.com first listed the app)' : ''}
+        {newToday
+          ? ' · New Today is this phone’s calendar day, using firstSeenAt (when seekertracker.com first listed the app)'
+          : ''}
       </T>
       <ExportButton
         name={

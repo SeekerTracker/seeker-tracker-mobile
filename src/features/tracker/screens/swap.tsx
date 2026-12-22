@@ -132,7 +132,14 @@ export function SwapScreen() {
         disabled={!quote || !isMainnet}
         onPress={() => void swap()}
       />
-      {error ? <ErrorNote error={error} /> : null}
+      {error ? (
+        <ErrorNote
+          error={error}
+          context="transaction"
+          onRetry={quote && isMainnet ? () => void swap() : undefined}
+          onDismiss={() => setError(null)}
+        />
+      ) : null}
       {sig ? (
         <Card style={{ borderColor: C.mint }}>
           <T color={C.mint} bold>

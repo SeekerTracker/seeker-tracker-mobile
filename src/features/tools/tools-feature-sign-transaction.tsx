@@ -33,6 +33,7 @@ export function ToolsFeatureSignTransaction({
           title: 'Transaction signed',
         }
       }}
+      errorContext="sign-transaction"
       title="Sign Transaction"
     />
   )

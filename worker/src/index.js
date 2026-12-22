@@ -33,6 +33,7 @@ import { createPro } from './pro.js'
 const APP_DOMAIN = 'seekertracker.com'
 const JUPITER = 'https://lite-api.jup.ag/swap/v1'
 const DEFAULT_RPC = 'https://solana-rpc.publicnode.com'
+const FALLBACK_RPCS = [DEFAULT_RPC, 'https://api.mainnet-beta.solana.com']
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -75,6 +76,15 @@ class HttpError extends Error {
   constructor(status, message) {
     super(message)
     this.status = status
+  }
+}
+
+async function safeParseJson(res, label) {
+  const text = await res.text()
+  try {
+    return text ? JSON.parse(text) : null
+  } catch {
+    throw new HttpError(res.status === 429 ? 429 : 502, `${label} returned an unexpected response (${res.status})`)
   }
 }
 
@@ -159,7 +169,7 @@ async function coingecko(env, path) {
       const body = await res.text()
       throw new HttpError(res.status === 429 ? 429 : 502, `CoinGecko ${res.status}: ${body.slice(0, 160)}`)
     }
-    return res.json()
+    return safeParseJson(res, 'CoinGecko')
   }
   if (!path.startsWith('/onchain/')) throw new HttpError(501, 'Keyless mode serves GeckoTerminal onchain data only')
   if (!cgWarming && Date.now() < cgCooldownUntil) {
@@ -172,7 +182,7 @@ async function coingecko(env, path) {
   let last = 'no response'
   for (let i = 0; i < attempts; i++) {
     const res = await fetch(url, { headers: { accept: GT_ACCEPT } })
-    if (res.ok) return res.json()
+    if (res.ok) return safeParseJson(res, 'GeckoTerminal')
     last = `GeckoTerminal ${res.status}: ${(await res.text()).slice(0, 120)}`
     if (res.status !== 429) break
     if (i < attempts - 1) await pause(cgWarming ? 1000 : 250)
@@ -332,7 +342,7 @@ async function getCatalog(env, ctx, opts = {}) {
         headers: { accept: 'application/json', 'user-agent': 'SeekerTrackerMobile/1.0' },
       })
       if (!res.ok) throw new HttpError(502, `Seeker Tracker catalog ${res.status}`)
-      const data = await res.json()
+      const data = await safeParseJson(res, 'Seeker Tracker catalog')
       const seen = new Set()
       const apps = []
       for (const unit of data.data?.explore?.units?.edges || []) {
@@ -398,8 +408,41 @@ async function getLaunches(env, ctx, { limit = 40, q = '', category = '', publis
 
 /* ------------------------------------------------------------------ solana */
 
+function rpcUrls(env) {
+  const urls = []
+  if (env.SOLANA_RPC_URL && typeof env.SOLANA_RPC_URL === 'string' && env.SOLANA_RPC_URL.trim()) {
+    urls.push(env.SOLANA_RPC_URL.trim())
+  }
+  for (const u of FALLBACK_RPCS) {
+    if (!urls.includes(u)) urls.push(u)
+  }
+  return urls
+}
+
 function rpcUrl(env) {
-  return env.SOLANA_RPC_URL || DEFAULT_RPC
+  return rpcUrls(env)[0]
+}
+
+function isRetryableRpcFailure(status, text, parsed) {
+  if (status === 401 || status === 402 || status === 403 || status === 429 || status >= 500) return true
+  if (!parsed || typeof parsed !== 'object') return true
+  if (/max usage|rate limit|too many requests|unauthorized|quota/i.test(text)) return true
+  const errCode = parsed?.error?.code
+  const errMsg = String(parsed?.error?.message || '')
+  if (errCode === -32429 || errCode === -32005 || /max usage|rate limit|too many requests/i.test(errMsg)) return true
+  return false
+}
+
+async function withSolanaRpc(env, fn) {
+  let lastErr = null
+  for (const url of rpcUrls(env)) {
+    try {
+      return await fn(createSolanaRpc(url))
+    } catch (err) {
+      lastErr = err
+    }
+  }
+  throw lastErr || new HttpError(502, 'Solana RPC temporarily unavailable. Please try again in a moment.')
 }
 
 async function proxyRpc(env, request) {
@@ -410,23 +453,72 @@ async function proxyRpc(env, request) {
   for (const call of calls) {
     if (!RPC_METHODS.has(call?.method)) throw new HttpError(403, `RPC method not allowed: ${call?.method}`)
   }
-  const res = await fetch(rpcUrl(env), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', ...CORS } })
+  const payload = JSON.stringify(body)
+  let lastStatus = 502
+  for (const url of rpcUrls(env)) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: payload,
+      })
+      const text = await res.text()
+      let parsed = null
+      try {
+        parsed = text ? JSON.parse(text) : null
+      } catch {
+        parsed = null
+      }
+      lastStatus = res.status
+      if (!isRetryableRpcFailure(res.status, text, parsed)) {
+        return new Response(text, { status: res.status, headers: { 'content-type': 'application/json', ...CORS } })
+      }
+    } catch {
+      // try next fallback RPC
+    }
+  }
+  return json(
+    {
+      jsonrpc: '2.0',
+      id: Array.isArray(body) ? (body[0]?.id ?? null) : (body?.id ?? null),
+      error: { code: -32005, message: 'Solana RPC temporarily unavailable. Please try again in a moment.' },
+    },
+    lastStatus === 429 ? 429 : 502,
+  )
 }
 
 async function rpcCall(env, method, params) {
-  const res = await fetch(rpcUrl(env), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  })
-  const data = await res.json()
-  if (data.error) throw new HttpError(502, `RPC ${method}: ${data.error.message}`)
-  return data.result
+  const payload = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+  let lastErr = null
+  for (const url of rpcUrls(env)) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: payload,
+      })
+      const text = await res.text()
+      let data = null
+      try {
+        data = text ? JSON.parse(text) : null
+      } catch {
+        data = null
+      }
+      if (isRetryableRpcFailure(res.status, text, data)) {
+        lastErr = new HttpError(
+          res.status === 429 ? 429 : 502,
+          'Solana RPC temporarily unavailable. Please try again in a moment.',
+        )
+        continue
+      }
+      if (data?.error) throw new HttpError(502, `RPC ${method}: ${data.error.message || 'RPC error'}`)
+      return data.result
+    } catch (err) {
+      if (err instanceof HttpError && err.status !== 429 && err.status !== 502) throw err
+      lastErr = err
+    }
+  }
+  throw lastErr || new HttpError(502, 'Solana RPC temporarily unavailable. Please try again in a moment.')
 }
 
 function assertAddress(value) {
@@ -445,7 +537,6 @@ async function getWallet(env, ctx, owner) {
     `wallet:${addr}`,
     30,
     async () => {
-      const rpc = createSolanaRpc(rpcUrl(env))
       const [lamports, skrAccounts, sgts, skr] = await Promise.all([
         rpcCall(env, 'getBalance', [addr, { commitment: 'confirmed' }]),
         rpcCall(env, 'getTokenAccountsByOwner', [
@@ -453,7 +544,7 @@ async function getWallet(env, ctx, owner) {
           { mint: SKR_MINT },
           { encoding: 'jsonParsed', commitment: 'confirmed' },
         ]),
-        getSeekerGenesisTokens(rpc, addr).catch(() => null),
+        withSolanaRpc(env, (rpc) => getSeekerGenesisTokens(rpc, addr)).catch(() => null),
         getToken(env, ctx, SKR_MINT).catch(() => null),
       ])
       const skrBalance = (skrAccounts.value || []).reduce(
@@ -547,7 +638,7 @@ async function swapQuote(url) {
   assertAddress(outputMint)
   const qs = new URLSearchParams({ inputMint, outputMint, amount, slippageBps, restrictIntermediateTokens: 'true' })
   const res = await fetch(`${JUPITER}/quote?${qs}`)
-  const data = await res.json()
+  const data = await safeParseJson(res, 'Jupiter quote')
   if (!res.ok) throw new HttpError(502, data?.error || `Jupiter ${res.status}`)
   return data
 }
@@ -569,15 +660,24 @@ async function swapTransaction(request) {
       prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 200000, priorityLevel: 'medium' } },
     }),
   })
-  const data = await res.json()
-  if (!res.ok || !data.swapTransaction) throw new HttpError(502, data?.error || `Jupiter swap ${res.status}`)
+  const data = await safeParseJson(res, 'Jupiter swap')
+  if (!res.ok || !data?.swapTransaction) throw new HttpError(502, data?.error || `Jupiter swap ${res.status}`)
   return { swapTransaction: data.swapTransaction, lastValidBlockHeight: data.lastValidBlockHeight }
 }
 
 /* ------------------------------------------------------------------ seeker */
 
 const pro = createPro({ HttpError, rpcCall, assertAddress })
-const seeker = createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress, isPro: pro.isPro })
+const seeker = createSeeker({
+  HttpError,
+  cached,
+  rpcCall,
+  rpcUrl,
+  withSolanaRpc,
+  getWallet,
+  assertAddress,
+  isPro: pro.isPro,
+})
 
 /* ----------------------------------------------------------------- router */
 

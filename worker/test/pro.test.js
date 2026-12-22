@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { evaluateProTransaction, PRO_MEMO_PREFIX, proConfig, ownerWallets, isOwnerWallet, isProSignature } from '../src/pro.js'
+import {
+  evaluateProTransaction,
+  PRO_MEMO_PREFIX,
+  proConfig,
+  ownerWallets,
+  isOwnerWallet,
+  isProSignature,
+} from '../src/pro.js'
 
 const DEST = '891jQv1f37LKKs4fjxE2N6Di2qWmXesN9gGvzv7WjdfV'
 const PAYER = 'FeePayer1111111111111111111111111111111111'
@@ -93,7 +100,6 @@ test('rejects when funds did not come from the signer (someone else paid)', () =
 test('rejects a missing transaction', () => {
   assert.equal(evaluateProTransaction(null, cfg).ok, false)
 })
-
 
 test('the pinned destination and OWNER_PRO_WALLETS are always-Pro owners', () => {
   const env = { PRO_DESTINATION: DEST, OWNER_PRO_WALLETS: `${DEST}, ExtraOwner11111111111111111111111111111` }

@@ -30,6 +30,7 @@ export function ToolsFeatureSignIn({
           title: 'Signed in',
         }
       }}
+      errorContext="sign-in"
       title="Sign In"
     />
   )

@@ -70,8 +70,7 @@ export function ProScreen() {
   const balance = summary.data?.skr ?? null
   const enough = balance === null || !c ? true : balance >= c.price
   const isOwner =
-    pro.data?.reason === 'owner' ||
-    (!!wallet.address && !!c?.destination && wallet.address === c.destination)
+    pro.data?.reason === 'owner' || (!!wallet.address && !!c?.destination && wallet.address === c.destination)
   const active = !!pro.data?.pro || isOwner
   const isSelfPay = !!wallet.address && !!c?.destination && wallet.address === c.destination
 
@@ -286,7 +285,14 @@ export function ProScreen() {
           {note}
         </T>
       ) : null}
-      {error ? <ErrorNote error={error} /> : null}
+      {error ? (
+        <ErrorNote
+          error={error}
+          context="transaction"
+          onRetry={!active && isMainnet && !isSelfPay && c ? () => void pay() : undefined}
+          onDismiss={() => setError(null)}
+        />
+      ) : null}
       <T muted size={11}>
         Restore rescans your wallet&apos;s history for a qualifying payment, so a reinstall or a new phone does not lose
         Pro. Pro is stored per wallet by the Seeker Tracker Worker.

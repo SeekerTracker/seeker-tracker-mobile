@@ -54,7 +54,7 @@ function fromB64url(s) {
   return b64ToBytes(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4))
 }
 
-export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, assertAddress, isPro }) {
+export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, withSolanaRpc, getWallet, assertAddress, isPro }) {
   /* ------------------------------------------------------------ seeker.com */
   async function st(env, path, timeoutMs = 15000) {
     const res = await fetch(`${env.SEEKER_TRACKER_API}${path}`, {
@@ -62,7 +62,12 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
       signal: AbortSignal.timeout(timeoutMs),
     })
     if (!res.ok) throw new HttpError(502, `Seeker Tracker ${path.split('?')[0]} ${res.status}`)
-    return res.json()
+    const text = await res.text()
+    try {
+      return text ? JSON.parse(text) : null
+    } catch {
+      throw new HttpError(502, `Seeker Tracker ${path.split('?')[0]} returned an unexpected response`)
+    }
   }
 
   /* --------------------------------------------------------------- .skr IDs */
@@ -75,8 +80,9 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
   /** Forward resolution is onchain and never cached: the result can be a message/payment target. */
   async function resolveName(env, raw) {
     const name = cleanName(raw)
-    const rpc = createSolanaRpc(rpcUrl(env))
-    const rec = await resolveSkrDomain(rpc, `${name}.skr`)
+    const rec = await (withSolanaRpc
+      ? withSolanaRpc(env, (rpc) => resolveSkrDomain(rpc, `${name}.skr`))
+      : resolveSkrDomain(createSolanaRpc(rpcUrl(env)), `${name}.skr`))
     if (!rec?.owner) return null
     return { name: `${name}.skr`, owner: rec.owner, nameAccount: rec.nameAccount, expiresAt: rec.expiresAt ?? null }
   }
@@ -439,8 +445,12 @@ export function createSeeker({ HttpError, cached, rpcCall, rpcUrl, getWallet, as
         rule: 'Seeker Tracker Pro: unlimited messages. The daily free limit and the $TRACKER requirement do not apply.',
       }
     }
-    const rpc = createSolanaRpc(rpcUrl(env))
-    const [sgts, tracker] = await Promise.all([getSeekerGenesisTokens(rpc, toAddress(addr)), trackerBalance(env, addr)])
+    const [sgts, tracker] = await Promise.all([
+      withSolanaRpc
+        ? withSolanaRpc(env, (rpc) => getSeekerGenesisTokens(rpc, toAddress(addr)))
+        : getSeekerGenesisTokens(createSolanaRpc(rpcUrl(env)), toAddress(addr)),
+      trackerBalance(env, addr),
+    ])
     const day = utcDay()
     const perSgt = await Promise.all(
       sgts.map(async (t) => {

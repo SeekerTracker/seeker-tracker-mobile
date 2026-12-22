@@ -18,7 +18,13 @@ async function directSkr(): Promise<SkrQuote | null> {
   const path = `/onchain/networks/solana/tokens/${SKR_MINT}/pools?page=1`
   const res = await fetch(publicCoingeckoUrl(path), { headers: { accept: GT_ACCEPT } })
   if (!res.ok) return null
-  const data = await res.json()
+  const text = await res.text()
+  let data: any = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    return null
+  }
   const pool = data?.data?.[0]?.attributes
   if (!pool) return null
   const base = pool.name?.startsWith('SKR')
@@ -37,7 +43,9 @@ async function refresh() {
   let skr: SkrQuote | null = null
   try {
     const res = await fetch(`${API_URL}/v1/widget`)
-    const data = await res.json()
+    const text = await res.text()
+    const data = res.ok && text ? JSON.parse(text) : null
+    if (!data) throw new Error('empty widget payload')
     if (Array.isArray(data.launches)) launches = data.launches.map((l: { name: string }) => l.name)
     if (data.skr?.priceUsd != null) skr = { priceUsd: data.skr.priceUsd, change24h: data.skr.change24h ?? null }
   } catch {
