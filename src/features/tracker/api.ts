@@ -31,6 +31,11 @@ import type {
   TokenPayload,
   UserStake,
   VerifyPayload,
+  VoiceEligibility,
+  VoiceMemo,
+  VoiceThreadPayload,
+  VoiceThreadsPayload,
+  VoiceUnreadPayload,
   WalletPayload,
 } from './types'
 
@@ -212,6 +217,38 @@ export const api = {
   proRestore: (address: string) =>
     request<ProStatus>('/v1/pro/restore', { method: 'POST', body: JSON.stringify({ address }) }),
   inbox: (address: string) => request<{ messages: InboxMessage[] }>(`/v1/messages/inbox/${address}`),
+  voiceEligibility: (session: string) =>
+    request<VoiceEligibility>('/v1/voice/eligibility', { headers: { authorization: 'Bearer ' + session } }),
+  voiceThreads: (session: string) =>
+    request<VoiceThreadsPayload>('/v1/voice/threads', { headers: { authorization: 'Bearer ' + session } }),
+  voiceThread: (session: string, peer: string) =>
+    request<VoiceThreadPayload>('/v1/voice/threads/' + encodeURIComponent(peer), {
+      headers: { authorization: 'Bearer ' + session },
+    }),
+  sendVoiceMemo: (
+    session: string,
+    body: { to: string; durationMs: number; contentType: string; audioBase64: string },
+  ) =>
+    request<{ memo: VoiceMemo }>('/v1/voice/memos', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + session },
+      body: JSON.stringify(body),
+    }),
+  markVoiceMemoListened: (session: string, memoId: string) =>
+    request<{ ok: boolean; id: string; listenedAt: string | null }>('/v1/voice/memos/' + memoId + '/listened', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + session },
+    }),
+  voiceUnread: (session: string) =>
+    request<VoiceUnreadPayload>('/v1/voice/unread', { headers: { authorization: 'Bearer ' + session } }),
+  registerVoicePushToken: (session: string, token: string, platform: 'android' | 'ios' = 'android') =>
+    request<{ ok: boolean }>('/v1/voice/push-token', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + session },
+      body: JSON.stringify({ token, platform }),
+    }),
+  voiceAudioUrl: (memoId: string, session: string) =>
+    API_URL + '/v1/voice/memos/' + memoId + '/audio?token=' + encodeURIComponent(session),
   swapTx: (quoteResponse: unknown, userPublicKey: string) =>
     request<{ swapTransaction: string; lastValidBlockHeight: number }>('/v1/swap/tx', {
       method: 'POST',

@@ -20,6 +20,10 @@ export default function Layout() {
       const url = response.notification.request.content.data?.url
       if (typeof url === 'string') router.push(url as never)
     })
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      const url = response?.notification.request.content.data?.url
+      if (typeof url === 'string') router.push(url as never)
+    })
     return () => sub.remove()
   }, [])
 

@@ -262,3 +262,67 @@ export interface ProStatus {
   scanned?: number
   candidates?: number
 }
+
+export interface VoiceEligibility {
+  address: string
+  eligible: boolean
+  unlimited: boolean
+  hasSgt: boolean
+  sgtCount: number
+  hasSkr: boolean
+  skrName: string | null
+  skrNames: string[]
+  pro: boolean
+  maxDurationSec: number
+  retentionHours: number
+  reason: string
+}
+
+export interface VoiceMemo {
+  id: string
+  threadKey: string
+  sender: string
+  recipient: string
+  senderName: string | null
+  recipientName: string | null
+  direction: 'sent' | 'received'
+  contentType: string
+  byteSize: number
+  durationMs: number
+  createdAt: string
+  expiresAt: string
+  listenedAt: string | null
+  audioPath: string
+}
+
+export interface VoiceThreadSummary {
+  peer: string
+  peerName: string | null
+  lastMemo: VoiceMemo
+  unreadCount: number
+  memoCount: number
+}
+
+export interface VoiceThreadsPayload {
+  address: string
+  threads: VoiceThreadSummary[]
+  maxDurationSec: number
+  retentionHours: number
+  updatedAt: string
+}
+
+export interface VoiceThreadPayload {
+  address: string
+  peer: string
+  peerName: string | null
+  memos: VoiceMemo[]
+  maxDurationSec: number
+  retentionHours: number
+  updatedAt: string
+}
+
+export interface VoiceUnreadPayload {
+  address: string
+  unread: VoiceMemo[]
+  updatedAt: string
+}

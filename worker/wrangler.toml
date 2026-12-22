@@ -28,6 +28,18 @@ PRO_REFERENCE = "9NfRYn3wv9G2WzcCd7zFrw18iKEVq3QxKGRXjm8mffac"
 binding = "CACHE"
 id = "d64512dbda124a2c8c478ce91a7e5a90"
 
-# Keeps SKR, top-pool OHLCV, trending/new pools and the dApp catalog warm in KV (see warm() in src/index.js).
+# R2: compressed 1:1 voice memo audio clips (max 30s, auto-expired after 48h).
+[[r2_buckets]]
+binding = "VOICE_BUCKET"
+bucket_name = "seeker-tracker-voice-memos"
+
+# D1: 1:1 voice memo threads, 48h expiry metadata, and Expo push tokens.
+[[d1_databases]]
+binding = "VOICE_DB"
+database_name = "seeker-tracker-voice"
+database_id = "f735362b-f72a-42e4-986f-987c7846a4a4"
+
+# Keeps SKR, top-pool OHLCV, trending/new pools and the dApp catalog warm in KV (see warm() in src/index.js)
+# and purges expired voice memos from D1 + R2.
 [triggers]
 crons = ["*/5 * * * *"]

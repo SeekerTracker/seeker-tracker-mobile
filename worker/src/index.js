@@ -29,6 +29,7 @@ import {
 import { address as toAddress, createSolanaRpc, getAddressEncoder } from '@solana/kit'
 import { createSeeker } from './seeker.js'
 import { createPro } from './pro.js'
+import { createVoice } from './voice.js'
 
 const APP_DOMAIN = 'seekertracker.com'
 const JUPITER = 'https://lite-api.jup.ag/swap/v1'
@@ -37,7 +38,7 @@ const FALLBACK_RPCS = [DEFAULT_RPC, 'https://api.mainnet-beta.solana.com']
 
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET,POST,OPTIONS',
+  'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',
   'access-control-allow-headers': 'content-type, authorization',
 }
 
@@ -678,6 +679,15 @@ const seeker = createSeeker({
   assertAddress,
   isPro: pro.isPro,
 })
+const voice = createVoice({
+  HttpError,
+  CORS,
+  rpcUrl,
+  withSolanaRpc,
+  assertAddress,
+  isPro: pro.isPro,
+  seeker,
+})
 
 /* ----------------------------------------------------------------- router */
 
@@ -827,6 +837,9 @@ async function route(request, env, ctx) {
   const seekerResult = await seeker.route(request, env, ctx, path, url)
   if (seekerResult !== undefined) return json(seekerResult)
 
+  const voiceResult = await voice.route(request, env, ctx, path, url)
+  if (voiceResult !== undefined) return voiceResult instanceof Response ? voiceResult : json(voiceResult)
+
   throw new HttpError(404, 'Not found')
 }
 
@@ -907,6 +920,7 @@ async function warm(env, ctx) {
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(warm(env, ctx))
+    ctx.waitUntil(voice.purgeExpired(env).catch(() => {}))
   },
   async fetch(request, env, ctx) {
     try {

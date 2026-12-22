@@ -18,7 +18,8 @@
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.WAKE_LOCK"
+        "android.permission.WAKE_LOCK",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "experiments": {
@@ -80,7 +81,14 @@
       ],
       "./plugins/with-release-signing",
       "expo-sharing",
-      "expo-mail-composer"
+      "expo-mail-composer",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Seeker Tracker to record 1:1 voice memos.",
+          "recordAudioAndroid": true
+        }
+      ]
     ],
     "scheme": "seekertracker",
     "slug": "seeker-tracker-mobile",

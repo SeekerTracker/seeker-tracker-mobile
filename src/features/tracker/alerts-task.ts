@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import * as BackgroundTask from 'expo-background-task'
 import * as Notifications from 'expo-notifications'
 import * as TaskManager from 'expo-task-manager'
@@ -6,6 +7,8 @@ import { SKR_MINT } from '@/shared/coingecko'
 
 import {
   getAlerts,
+  getAnySession,
+  getSeenVoiceMemos,
   getSeenLaunches,
   getSettings,
   getSkrBaseline,
@@ -13,12 +16,14 @@ import {
   setAlerts,
   setLastCheck,
   setSeenLaunches,
+  setSeenVoiceMemos,
   setSkrBaseline,
   setSkrBaselineSource,
   setWidgetSnapshot,
 } from './alerts-store'
 import { api } from './api'
-import { fmtPct, fmtUsd } from './format'
+import { fmtPct, fmtUsd, short } from './format'
+import { formatDurationShort, formatExpiryCountdown } from './voice'
 
 export const ALERTS_TASK = 'seeker-tracker-alerts'
 
@@ -32,6 +37,38 @@ Notifications.setNotificationHandler({
 })
 
 const ALERTS_CHANNEL = 'alerts'
+const VOICE_CHANNEL = 'voice-memos'
+let voiceChannelReady: Promise<unknown> | null = null
+export const ensureVoiceNotificationChannel = () =>
+  (voiceChannelReady ??= Notifications.setNotificationChannelAsync(VOICE_CHANNEL, {
+    name: 'Voice memos',
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
+    lightColor: '#00FF88',
+  }).catch(() => (voiceChannelReady = null)))
+
+async function notifyVoice(title: string, body: string, data: Record<string, string> = {}) {
+  await ensureVoiceNotificationChannel()
+  await Notifications.scheduleNotificationAsync({
+    content: { title, body, data, sound: 'default' },
+    trigger: { channelId: VOICE_CHANNEL },
+  })
+}
+
+export async function registerVoicePushToken(sessionToken: string): Promise<boolean> {
+  try {
+    const granted = await ensureNotificationPermission()
+    await ensureVoiceNotificationChannel()
+    if (!granted) return false
+    const push = await Notifications.getExpoPushTokenAsync()
+    if (!push?.data) return false
+    await api.registerVoicePushToken(sessionToken, push.data, Platform.OS === 'ios' ? 'ios' : 'android')
+    return true
+  } catch {
+    // Standalone APK without EAS/FCM projectId falls back to background polling notifications.
+    return false
+  }
+}
 let channelReady: Promise<unknown> | null = null
 const ensureChannel = () =>
   (channelReady ??= Notifications.setNotificationChannelAsync(ALERTS_CHANNEL, {
@@ -147,6 +184,30 @@ export async function runAlertCheck({ silentFirstRun = true } = {}) {
     }
   }
   if (changed) setAlerts(alerts)
+
+  // Incoming 1:1 voice memos (background fallback when remote FCM/Expo push is unavailable)
+  try {
+    const session = getAnySession()
+    if (session) {
+      const { unread } = await api.voiceUnread(session.token)
+      const seen = getSeenVoiceMemos()
+      const fresh = unread.filter((m) => !seen.includes(m.id))
+      for (const memo of fresh.slice(0, 3)) {
+        const fromLabel = memo.senderName || short(memo.sender, 4)
+        await notifyVoice(
+          'New voice memo from ' + fromLabel + ' (' + formatDurationShort(memo.durationMs) + ')',
+          'Tap to listen � ' + formatExpiryCountdown(memo.expiresAt),
+          { url: '/seekers/messages?peer=' + encodeURIComponent(memo.sender), type: 'voice_memo', memoId: memo.id },
+        )
+      }
+      if (fresh.length > 0) {
+        setSeenVoiceMemos([...fresh.map((m) => m.id), ...seen])
+        out.push(fresh.length + ' voice memos')
+      }
+    }
+  } catch {
+    // non-fatal
+  }
 
   const launches = latestNames
   setWidgetSnapshot({ skrPrice, skrChange, launches, updatedAt: new Date().toISOString() })
