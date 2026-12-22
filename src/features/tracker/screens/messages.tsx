@@ -162,7 +162,14 @@ export function MessagesScreen() {
             onPress={() => void Linking.openURL(`https://solscan.io/tx/${sent}`)}
           />
         ) : null}
-        {error ? <ErrorNote error={error} /> : null}
+        {error ? (
+          <ErrorNote
+            error={error}
+            context={session ? 'transaction' : 'sign-in'}
+            onRetry={() => (session ? void send() : void signIn())}
+            onDismiss={() => setError(null)}
+          />
+        ) : null}
       </Card>
       <H>Inbox</H>
       <ExportButton

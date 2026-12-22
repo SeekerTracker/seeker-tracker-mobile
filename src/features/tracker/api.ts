@@ -84,8 +84,13 @@ let directUntil = 0
 
 async function publicCoingecko(path: string) {
   const res = await fetch(publicCoingeckoUrl(path), { headers: { accept: GT_ACCEPT } })
+  const text = await res.text()
   if (!res.ok) throw new ApiError(`GeckoTerminal ${res.status}`, res.status)
-  return res.json()
+  try {
+    return text ? JSON.parse(text) : null
+  } catch {
+    throw new ApiError(`Bad response from GeckoTerminal (${res.status})`, res.status)
+  }
 }
 
 const STALE_MS = 10 * 60 * 1000

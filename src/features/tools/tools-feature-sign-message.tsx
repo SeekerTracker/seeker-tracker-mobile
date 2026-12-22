@@ -28,6 +28,7 @@ export function ToolsFeatureSignMessage({
           title: 'Message signed',
         }
       }}
+      errorContext="sign-message"
       title="Sign Message"
     />
   )

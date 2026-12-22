@@ -100,7 +100,14 @@ export function createPro({ HttpError, rpcCall, assertAddress }) {
     if (isOwnerWallet(env, addr)) return { address: addr, pro: true, reason: 'owner' }
     const rec = env.CACHE ? await env.CACHE.get(walletKey(addr), 'json').catch(() => null) : null
     return rec
-      ? { address: addr, pro: true, reason: 'payment', since: rec.verifiedAt, signature: rec.signature, amountSkr: rec.amountSkr }
+      ? {
+          address: addr,
+          pro: true,
+          reason: 'payment',
+          since: rec.verifiedAt,
+          signature: rec.signature,
+          amountSkr: rec.amountSkr,
+        }
       : { address: addr, pro: false }
   }
 

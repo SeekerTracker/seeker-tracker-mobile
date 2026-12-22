@@ -22,6 +22,7 @@ export function ToolsFeatureSignAndSendTransaction(props: UseWalletSignAndSendTr
           title: 'Transaction sent',
         }
       }}
+      errorContext="transaction"
       title="Sign and Send Transaction"
     />
   )

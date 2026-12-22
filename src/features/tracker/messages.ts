@@ -54,8 +54,16 @@ export async function buildTransaction(from: string, instructions: Instruction[]
       params: [{ commitment: 'confirmed' }],
     }),
   })
-  const data = await res.json()
-  if (!data?.result?.value) throw new Error('Could not fetch a recent blockhash')
+  const text = await res.text()
+  let data: any = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    throw new Error(`Solana RPC returned an unexpected response (${res.status})`)
+  }
+  if (!res.ok || data?.error || !data?.result?.value) {
+    throw new Error(data?.error?.message || 'Could not fetch a recent blockhash from Solana RPC')
+  }
   const { blockhash, lastValidBlockHeight } = data.result.value
   const slot = BigInt(data.result.context.slot)
   const signer = createNoopSigner(toAddress(from))

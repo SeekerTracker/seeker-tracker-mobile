@@ -80,7 +80,9 @@ export function SeekerCard() {
           {`Signed in with Solana · session active${session.sgt ? ' · Verified Seeker owner' : ''}`}
         </T>
       ) : null}
-      {error ? <ErrorNote error={error} /> : null}
+      {error ? (
+        <ErrorNote error={error} context="sign-in" onRetry={() => void signIn()} onDismiss={() => setError(null)} />
+      ) : null}
       <View style={{ gap: 8 }}>
         <Btn
           title={session || verify?.verified ? 'Sign in again' : 'Sign in with Solana & verify Seeker'}

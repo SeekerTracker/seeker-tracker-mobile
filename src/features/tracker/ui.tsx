@@ -1,3 +1,4 @@
+import { describeWalletError, type WalletErrorContext } from '@/features/wallet/util/format-error'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { ComponentProps, ReactNode } from 'react'
 import {
@@ -263,16 +264,42 @@ export function Loading() {
   )
 }
 
-export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+export function ErrorNote({
+  error,
+  context = 'load',
+  onRetry,
+  onDismiss,
+}: {
+  error: unknown
+  context?: WalletErrorContext
+  onRetry?: () => void
+  onDismiss?: () => void
+}) {
+  const details = describeWalletError(error, context)
+  const accent = details.variant === 'warning' ? C.warn : C.down
   return (
-    <Card style={{ borderColor: C.down }}>
-      <T color={C.down} bold>
-        Couldn&apos;t load
+    <Card style={{ borderColor: accent }}>
+      <T color={accent} bold>
+        {details.title}
       </T>
-      <T muted size={13}>
-        {error instanceof Error ? error.message : String(error)}
+      <T size={13}>{details.message}</T>
+      <T muted size={12}>
+        {details.recovery}
       </T>
-      {onRetry ? <Btn title="Retry" variant="ghost" onPress={onRetry} /> : null}
+      {onRetry || onDismiss ? (
+        <Row gap={8}>
+          {onRetry ? (
+            <View style={{ flex: 1 }}>
+              <Btn title="Try Again" variant="ghost" onPress={onRetry} />
+            </View>
+          ) : null}
+          {onDismiss ? (
+            <View style={{ flex: 1 }}>
+              <Btn title="Dismiss" variant="ghost" onPress={onDismiss} />
+            </View>
+          ) : null}
+        </Row>
+      ) : null}
     </Card>
   )
 }

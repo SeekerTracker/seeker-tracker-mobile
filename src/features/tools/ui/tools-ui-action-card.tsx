@@ -4,12 +4,12 @@ import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { Input } from 'heroui-native/input'
 
-import { formatError } from '@/features/wallet/util/format-error'
+import { describeWalletError, type WalletErrorContext } from '@/features/wallet/util/format-error'
 import { ToolsUiStatusAlert } from '@/features/tools/ui/tools-ui-status-alert'
 
 export type ToolsActionStatus = {
   description: string
-  status: 'danger' | 'success'
+  status: 'danger' | 'success' | 'warning'
   title: string
 }
 
@@ -17,6 +17,7 @@ export function ToolsUiActionCard({
   actionLabel,
   defaultText,
   description,
+  errorContext = 'transaction',
   isLoading,
   onSubmit,
   renderExtra,
@@ -25,6 +26,7 @@ export function ToolsUiActionCard({
   actionLabel: string
   defaultText: string
   description: string
+  errorContext?: WalletErrorContext
   isLoading: boolean
   onSubmit(text: string): Promise<ToolsActionStatus>
   renderExtra?: (text: string) => ReactNode
@@ -33,6 +35,25 @@ export function ToolsUiActionCard({
   const [status, setStatus] = useState<ToolsActionStatus | null>(null)
   const [text, setText] = useState(defaultText)
   const submitDisabled = !text.trim() || isLoading
+
+  async function submit() {
+    const value = text.trim()
+    if (!value || isLoading) {
+      return
+    }
+
+    try {
+      setStatus(null)
+      setStatus(await onSubmit(value))
+    } catch (error) {
+      const details = describeWalletError(error, errorContext)
+      setStatus({
+        description: `${details.message} ${details.recovery}`,
+        status: details.variant,
+        title: details.title,
+      })
+    }
+  }
 
   return (
     <Card className="w-full gap-3 p-4">
@@ -43,28 +64,28 @@ export function ToolsUiActionCard({
         </View>
         {renderExtra?.(text)}
         <Input autoCapitalize="none" editable={!isLoading} onChangeText={setText} placeholder="Text" value={text} />
-        {status ? <ToolsUiStatusAlert {...status} /> : null}
-        <Button
-          isDisabled={submitDisabled}
-          variant="outline"
-          onPress={async () => {
-            const value = text.trim()
-            if (!value || isLoading) {
-              return
-            }
-
-            try {
-              setStatus(null)
-              setStatus(await onSubmit(value))
-            } catch (error) {
-              setStatus({
-                description: formatError(error),
-                status: 'danger',
-                title: `${title} failed`,
-              })
-            }
-          }}
-        >
+        {status ? (
+          <View className="gap-2">
+            <ToolsUiStatusAlert {...status} />
+            {status.status !== 'success' ? (
+              <View className="flex-row gap-2">
+                <Button
+                  className="flex-1"
+                  isDisabled={submitDisabled}
+                  size="sm"
+                  variant="outline"
+                  onPress={() => void submit()}
+                >
+                  Try Again
+                </Button>
+                <Button className="flex-1" size="sm" variant="ghost" onPress={() => setStatus(null)}>
+                  Dismiss
+                </Button>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        <Button isDisabled={submitDisabled} variant="outline" onPress={() => void submit()}>
           {isLoading ? 'Working...' : actionLabel}
         </Button>
       </Card.Body>
