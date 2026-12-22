@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router'
 import { Image, View } from 'react-native'
 
+import { SKR_MINT } from '@/shared/coingecko'
+
 import { fmtUsd, timeAgo } from '../format'
 import { useLaunches, useSkr } from '../hooks'
 import { PoolRow } from '../pool-row'
@@ -60,7 +62,7 @@ export function PulseScreen() {
               title="Details"
               variant="ghost"
               icon="stats-chart"
-              onPress={() => router.push(`/markets/token/${t?.address ?? ''}` as never)}
+              onPress={() => router.push(`/markets/token/${t?.address || SKR_MINT}` as never)}
             />
           </View>
         </Row>
