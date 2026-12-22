@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQueryClient } from '@tanstack/react-query'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
+
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useAppWallet } from '@/features/wallet/data-access/app-wallet'
@@ -21,6 +23,8 @@ import { VoiceMemoBubble, VoiceRecorderBar } from '../voice-player'
 export function MessagesScreen() {
   const params = useLocalSearchParams<{ to?: string; peer?: string }>()
   const router = useRouter()
+  const navigation = useNavigation()
+  const insets = useSafeAreaInsets()
   const qc = useQueryClient()
   const wallet = useAppWallet()
   const { cluster } = useAppCluster()
@@ -43,6 +47,24 @@ export function MessagesScreen() {
   const threads = useVoiceThreads(sessionToken)
   const thread = useVoiceThread(sessionToken, activePeer || null)
   const memoCount = thread.data?.memos.length ?? 0
+
+  // In a thread, the thread's own header (back + peer) replaces the stack header, so there is one back button.
+  const inThread = !!sessionToken && !!activePeer
+  useEffect(() => {
+    navigation.setOptions({ headerShown: !inThread })
+    return () => navigation.setOptions({ headerShown: true })
+  }, [navigation, inThread])
+
+  // Android back inside a thread returns to the chat list instead of leaving Voice Chat.
+  useEffect(() => {
+    if (!inThread) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActiveMemoId(null)
+      setPeerOverride({ forParam: paramPeer, peer: '' })
+      return true
+    })
+    return () => sub.remove()
+  }, [inThread, paramPeer])
 
   useEffect(() => {
     if (sessionToken) {
@@ -165,7 +187,7 @@ export function MessagesScreen() {
     const memos = thread.data?.memos ?? []
     return (
       <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: C.bg }}
+        style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View
